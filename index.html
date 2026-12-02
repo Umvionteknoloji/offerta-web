@@ -102,6 +102,15 @@
   .field input:focus, .field select:focus, .field textarea:focus{ outline:2px solid var(--amber); outline-offset:1px; border-color:var(--amber); }
   .row2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  .prod-search{ position:relative; margin-bottom:12px; }
+  .prod-results{ margin-top:4px; max-height:260px; overflow-y:auto; background:var(--paper); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.12); }
+  .prod-res{ display:flex; justify-content:space-between; gap:10px; padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--line-soft); font-size:13px; }
+  .prod-res:last-child{ border-bottom:0; }
+  .prod-res:hover, .prod-res.active{ background:var(--bg); }
+  .prod-res .pr-sub{ font-size:11px; color:var(--muted); }
+  .prod-res .pr-price{ white-space:nowrap; text-align:right; color:var(--ink-soft); font-size:12px; }
+  .prod-res mark{ background:rgba(232,135,30,.28); color:inherit; padding:0 1px; border-radius:2px; }
+  .prod-none{ padding:10px 12px; color:var(--muted); font-size:13px; }
   .picker-row{ display:flex; gap:8px; align-items:flex-end; margin-bottom:12px; }
   .picker-row .field{ flex:1; margin-bottom:0; }
   .picker-btn{
@@ -518,12 +527,10 @@
         <div style="margin-bottom:12px;"><button class="picker-btn" id="goToCustomersBtn" type="button" style="width:100%;">+ Müşteri Girişi menüsüne git</button></div>
 
         <h2>Ürünler</h2>
-        <div class="picker-row">
-          <div class="field">
-            <label for="prodPicker">Kayıtlı Ürün</label>
-            <select id="prodPicker"><option value="">— Kataloğdan seçin —</option></select>
-          </div>
-          <button class="picker-btn" id="addFromCatalogBtn" type="button">Listeye Ekle</button>
+        <div class="field prod-search">
+          <label for="prodSearch">Kayıtlı Üründe Ara</label>
+          <input id="prodSearch" type="search" autocomplete="off" placeholder="Yazmaya başlayın: marka, ürün adı, açıklama veya ID…" />
+          <div class="prod-results" id="prodResults" style="display:none;" role="listbox"></div>
         </div>
         <datalist id="brandList"></datalist>
         <div id="itemsWrap"></div>
@@ -916,7 +923,7 @@
     document.getElementById('custContact').value = '';
     document.getElementById('custPhone').value = '';
     document.getElementById('custEmail').value = '';
-    document.getElementById('prodPicker').value = '';
+    document.getElementById('prodSearch').value = ''; document.getElementById('prodResults').style.display = 'none';
     items = [];
     itemsWrap.innerHTML = '';
     recalc();
@@ -1788,31 +1795,75 @@
   function getLocalProducts(){ return []; }
   function saveLocalProducts(arr){}
 
+  function foldTr(s){ return String(s == null ? '' : s).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[̀-ͯ]/g, ''); }
   function renderProductPicker(){
-    var sel = document.getElementById('prodPicker');
-    var list = (cloudReady ? productsCache : getLocalProducts()).slice().sort(function(x, y){ return String(x.name).localeCompare(String(y.name), 'tr'); });
-    sel.innerHTML = '<option value="">— Kataloğdan seçin —</option>' + list.map(function(p){
-      return '<option value="' + escapeAttr(p._id) + '">' + escapeHtml((p.brand ? p.brand + ' · ' : '') + p.name) + '</option>';
-    }).join('');
+    var list = cloudReady ? productsCache : getLocalProducts();
     var bl = document.getElementById('brandList');
     if (bl) { var seen = {}; bl.innerHTML = list.filter(function(p){ var b = String(p.brand || '').trim(); if (!b || seen[b]) return false; seen[b] = 1; return true; }).map(function(p){ return '<option value="' + escapeAttr(p.brand) + '"></option>'; }).join(''); }
     document.getElementById('menuProductCount').textContent = list.length ? list.length + ' kayıtlı ürün' : '';
+    if (document.getElementById('prodResults').style.display !== 'none') renderProdResults();
   }
-  document.getElementById('addFromCatalogBtn').addEventListener('click', function(){
-    var sel = document.getElementById('prodPicker'); var id = sel.value; if (!id) return;
+  var prodActive = -1, prodShown = [];
+  function hiliteFold(text, toks){
+    var raw = String(text == null ? '' : text), f = foldTr(raw);
+    if (f.length !== raw.length) return escapeHtml(raw);   // katlama uzunluğu değiştirdiyse işaretleme yapma
+    var mark = new Array(raw.length).fill(false);
+    toks.forEach(function(t){ if (!t) return; var i = f.indexOf(t); while (i > -1) { for (var k = i; k < i + t.length; k++) mark[k] = true; i = f.indexOf(t, i + t.length); } });
+    var out = '', open = false;
+    for (var j = 0; j < raw.length; j++) { if (mark[j] && !open) { out += '<mark>'; open = true; } if (!mark[j] && open) { out += '</mark>'; open = false; } out += escapeHtml(raw[j]); }
+    return out + (open ? '</mark>' : '');
+  }
+  function renderProdResults(){
+    var box = document.getElementById('prodResults'), q = foldTr(document.getElementById('prodSearch').value).trim();
+    var toks = q ? q.split(/\s+/) : [];
+    var list = cloudReady ? productsCache : getLocalProducts();
+    var hits = list.filter(function(p){
+      var hay = foldTr([p.no, p.brand, p.name, p.desc].join(' '));
+      return toks.every(function(t){ return hay.indexOf(t) > -1; });
+    }).sort(function(x, y){ return String(x.name).localeCompare(String(y.name), 'tr'); });
+    prodShown = hits.slice(0, 50); if (prodActive >= prodShown.length) prodActive = prodShown.length - 1;
+    box.style.display = '';
+    if (!list.length) { box.innerHTML = '<div class="prod-none">Katalogda ürün yok. Önce "Ürün Girişi"nden ekleyin.</div>'; return; }
+    if (!prodShown.length) { box.innerHTML = '<div class="prod-none">"' + escapeHtml(document.getElementById('prodSearch').value.trim()) + '" için ürün bulunamadı.</div>'; return; }
+    box.innerHTML = prodShown.map(function(p, i){
+      var sym = CUR_SYMBOL[p.currency] || p.currency || '';
+      return '<div class="prod-res' + (i === prodActive ? ' active' : '') + '" role="option" data-id="' + escapeAttr(p._id) + '"><div><div>' + (p.brand ? hiliteFold(p.brand, toks) + ' · ' : '') + hiliteFold(p.name, toks) + '</div>' +
+        (p.desc ? '<div class="pr-sub">' + hiliteFold(p.desc, toks) + '</div>' : '') + '</div>' +
+        '<div class="pr-price">' + (p.no != null ? '<div class="pr-sub">ID ' + p.no + '</div>' : '') + 'Alış ' + sym + ' ' + fmt(p.costPrice || 0) + '</div></div>';
+    }).join('') + (hits.length > 50 ? '<div class="prod-none">' + (hits.length - 50) + ' ürün daha var — aramayı daraltın.</div>' : '');
+    var act = box.querySelector('.prod-res.active'); if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+  }
+  function addCatalogProduct(id){
     var list = cloudReady ? productsCache : getLocalProducts();
     var p = list.find(function(x){ return x._id === id; });
-    if (p) {
-      addItem({ name: p.name, brand: p.brand || '', desc: p.desc || '', qty: 1, price: p.costPrice || 0, marginPercent: (p.marginPercent != null ? p.marginPercent : 12) });
-      var qc = document.getElementById('currency').value, sm = document.getElementById('statusMsg');
-      if (sm) {
-        if (!qc) { sm.textContent = 'Ürün eklendi. Teklif para birimini seçmeyi unutmayın (ürün para birimi: ' + (p.currency || 'TL') + ').'; sm.className = 'status-msg'; }
-        else if (p.currency && p.currency !== qc) { sm.textContent = '⚠ Dikkat: "' + p.name + '" ürünü ' + p.currency + ' cinsinden tanımlı, teklif para birimi ' + qc + '. Fiyatı kontrol edin.'; sm.className = 'status-msg err'; }
-        else { sm.textContent = ''; sm.className = 'status-msg'; }
-      }
+    if (!p) return;
+    addItem({ name: p.name, brand: p.brand || '', desc: p.desc || '', qty: 1, price: p.costPrice || 0, marginPercent: (p.marginPercent != null ? p.marginPercent : 12) });
+    var qc = document.getElementById('currency').value, sm = document.getElementById('statusMsg');
+    if (sm) {
+      if (!qc) { sm.textContent = 'Ürün eklendi. Teklif para birimini seçmeyi unutmayın (ürün para birimi: ' + (p.currency || 'TL') + ').'; sm.className = 'status-msg'; }
+      else if (p.currency && p.currency !== qc) { sm.textContent = '⚠ Dikkat: "' + p.name + '" ürünü ' + p.currency + ' cinsinden tanımlı, teklif para birimi ' + qc + '. Fiyatı kontrol edin.'; sm.className = 'status-msg err'; }
+      else { sm.textContent = ''; sm.className = 'status-msg'; }
     }
-    sel.value = '';
-  });
+    var si = document.getElementById('prodSearch'); si.value = ''; prodActive = -1;
+    document.getElementById('prodResults').style.display = 'none';
+  }
+  (function(){
+    var si = document.getElementById('prodSearch'), box = document.getElementById('prodResults');
+    si.addEventListener('input', function(){ prodActive = -1; renderProdResults(); });
+    si.addEventListener('focus', function(){ renderProdResults(); });
+    si.addEventListener('keydown', function(e){
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (box.style.display === 'none') renderProdResults();
+        if (!prodShown.length) return; e.preventDefault();
+        prodActive = e.key === 'ArrowDown' ? Math.min(prodShown.length - 1, prodActive + 1) : Math.max(0, prodActive - 1); renderProdResults();
+      } else if (e.key === 'Enter') {
+        var pick = prodShown[prodActive >= 0 ? prodActive : (prodShown.length === 1 ? 0 : -1)];
+        if (pick) { e.preventDefault(); addCatalogProduct(pick._id); }
+      } else if (e.key === 'Escape') { box.style.display = 'none'; }
+    });
+    box.addEventListener('mousedown', function(e){ var r = e.target.closest('.prod-res'); if (r) { e.preventDefault(); addCatalogProduct(r.getAttribute('data-id')); } });
+    document.addEventListener('mousedown', function(e){ if (!e.target.closest('.prod-search')) box.style.display = 'none'; });
+  })();
 
   var editingProductId = null;
   function calcMargin(cost, sale){ return (cost > 0 && sale >= 0) ? Math.round(((sale - cost) / cost * 100) * 1e6) / 1e6 : null; }
