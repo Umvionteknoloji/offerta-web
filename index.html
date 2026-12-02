@@ -446,7 +446,7 @@
       <div class="hint" style="margin-top:8px;">Alış fiyatı veya para birimi değişirse eski fiyat <b>pasife alınır</b> (Fiyat Geçmişi'nde ve Excel dışa aktarımında görünür), yeni fiyat aktif olur; yeni tekliflerde her zaman aktif fiyat gelir.</div>
 
       <h2 style="margin-top:34px;">Excel ile Aktar</h2>
-      <div class="hint" style="margin:-4px 0 10px;">Sütunlar: Marka, Ürün, Açıklama, Alış Fiyatı, % Marj, Para Birimi (TL / USD / EUR). Marka + Ürün adı mevcut bir ürünle eşleşirse o ürün güncellenir; fiyat değiştiyse eski fiyat pasife alınır.</div>
+      <div class="hint" style="margin:-4px 0 10px;">Sütunlar: ID, Marka, Ürün, Açıklama, Alış Fiyatı, % Marj, Para Birimi (TL / USD / EUR). <b>ID dolu satır</b>: o üründe değişen ne varsa uygulanır (fiyat değişirse eski fiyat pasife alınır). <b>ID boş satır</b>: yeni ürün olarak eklenir ve sıradaki ID verilir. Silmek için dosyadan satır çıkarmak yetmez; silme işlemi ekrandan yapılır.</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
         <button class="picker-btn" id="prodExportBtn" type="button" style="flex:1; min-width:150px;">⬇ Excel'e Aktar (Dışa)</button>
         <button class="picker-btn" id="prodTemplateBtn" type="button" style="flex:1; min-width:150px;">Boş Şablon İndir</button>
@@ -459,7 +459,7 @@
       <div id="productsListWrap">
         <div class="empty-hint" id="productsEmpty">Henüz ürün eklenmedi.</div>
         <table class="data-table" id="productsTable" style="display:none;">
-          <thead><tr><th>Marka</th><th>Ürün</th><th class="num">Alış Fiyatı (aktif)</th><th class="num">% Marj</th><th>Para B.</th><th></th></tr></thead>
+          <thead><tr><th>ID</th><th>Marka</th><th>Ürün</th><th class="num">Alış Fiyatı (aktif)</th><th class="num">% Marj</th><th>Para B.</th><th></th></tr></thead>
           <tbody id="productsTbody"></tbody>
         </table>
       </div>
@@ -1789,7 +1789,7 @@
 
   function renderProductPicker(){
     var sel = document.getElementById('prodPicker');
-    var list = cloudReady ? productsCache : getLocalProducts();
+    var list = (cloudReady ? productsCache : getLocalProducts()).slice().sort(function(x, y){ return String(x.name).localeCompare(String(y.name), 'tr'); });
     sel.innerHTML = '<option value="">— Kataloğdan seçin —</option>' + list.map(function(p){
       return '<option value="' + escapeAttr(p._id) + '">' + escapeHtml((p.brand ? p.brand + ' · ' : '') + p.name) + '</option>';
     }).join('');
@@ -1818,7 +1818,7 @@
   function dShort(iso){ return String(iso || '').slice(0, 10).split('-').reverse().join('.'); }
   function histRows(p){
     var cs = function(c){ return CUR_SYMBOL[c] || c || ''; };
-    var rows = '<tr style="background:var(--bg);"><td colspan="6" style="font-size:12px;"><b>Aktif:</b> ' + cs(p.currency) + ' ' + fmt(p.costPrice || 0) + ' (' + dShort(p.priceSince) + ' → )' +
+    var rows = '<tr style="background:var(--bg);"><td colspan="7" style="font-size:12px;"><b>Aktif:</b> ' + cs(p.currency) + ' ' + fmt(p.costPrice || 0) + ' (' + dShort(p.priceSince) + ' → )' +
       (p.priceHistory || []).map(function(h){ return '<div style="color:var(--muted);">Pasif: ' + cs(h.currency) + ' ' + fmt(h.costPrice) + ' · %' + fmt(h.marginPercent).replace(/,00$/, '') + ' · ' + dShort(h.validFrom) + ' → ' + dShort(h.validTo) + '</div>'; }).join('') + '</td></tr>';
     return rows;
   }
@@ -1832,7 +1832,7 @@
     if (!list.length) { emptyEl.style.display = ''; tableEl.style.display = 'none'; return; }
     emptyEl.style.display = 'none'; tableEl.style.display = '';
     tbodyEl.innerHTML = list.map(function(p){
-      return '<tr><td>' + escapeHtml(p.brand || '—') + '</td><td>' + escapeHtml(p.name) + (p.desc ? '<div style="font-size:11px;color:var(--muted);">' + escapeHtml(p.desc) + '</div>' : '') + '</td>' +
+      return '<tr><td>' + (p.no != null ? p.no : '') + '</td><td>' + escapeHtml(p.brand || '—') + '</td><td>' + escapeHtml(p.name) + (p.desc ? '<div style="font-size:11px;color:var(--muted);">' + escapeHtml(p.desc) + '</div>' : '') + '</td>' +
         '<td class="num">' + fmt(p.costPrice || 0) + '</td><td class="num">%' + fmt(p.marginPercent || 0).replace(/,00$/,'') + '</td>' +
         '<td>' + escapeHtml(CUR_SYMBOL[p.currency] || p.currency || 'TL') + '</td>' +
         '<td style="text-align:right; white-space:nowrap;">' +
@@ -1930,34 +1930,36 @@
   });
 
   // ================= Excel içe / dışa aktarma (ürünler) =================
-  var XL_HEAD = ['Marka', 'Ürün', 'Açıklama', 'Alış Fiyatı', '% Marj', 'Para Birimi'];
+  var XL_HEAD = ['ID', 'Marka', 'Ürün', 'Açıklama', 'Alış Fiyatı', '% Marj', 'Para Birimi'];
   function xlOk(){ if (typeof XLSX === 'undefined') { alert('Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.'); return false; } return true; }
   function xlDownload(wb, name){ XLSX.writeFile(wb, name); }
   function xlSetWidths(ws, w){ ws['!cols'] = w.map(function(x){ return { wch: x }; }); }
   document.getElementById('prodTemplateBtn').addEventListener('click', function(){
     if (!xlOk()) return;
-    var ws = XLSX.utils.aoa_to_sheet([XL_HEAD, ['Newland', 'Masaüstü Barkod Okuyucu', 'Kablosuz, 2D imager', 1250.5, 12, 'USD']]);
-    xlSetWidths(ws, [18, 36, 36, 14, 10, 14]);
-    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ürünler');
+    var ws = XLSX.utils.aoa_to_sheet([XL_HEAD]);
+    xlSetWidths(ws, [8, 18, 36, 36, 14, 10, 14]);
+    var info = XLSX.utils.aoa_to_sheet([['Nasıl kullanılır?'], ['• Yeni ürünler için ID sütununu BOŞ bırakın; içe aktarınca sistem 1\'den başlayan numara verir.'], ['• Para Birimi: TL, USD veya EUR (zorunlu). % Marj boşsa 12 alınır.'], ['• Mevcut bir ürünü değiştirmek için "Excel\'e Aktar" ile aldığınız dosyayı kullanın; ID sütununa dokunmayın.']]);
+    xlSetWidths(info, [100]);
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ürünler'); XLSX.utils.book_append_sheet(wb, info, 'Açıklama');
     xlDownload(wb, 'urun-sablon.xlsx');
   });
   document.getElementById('prodExportBtn').addEventListener('click', function(){
     if (!xlOk()) return;
     var list = productsCache || [];
-    var a = [XL_HEAD], hist = [['Marka', 'Ürün', 'Alış Fiyatı', '% Marj', 'Para Birimi', 'Geçerlilik Başı', 'Geçerlilik Sonu', 'Durum']];
+    var a = [XL_HEAD], hist = [['ID', 'Marka', 'Ürün', 'Alış Fiyatı', '% Marj', 'Para Birimi', 'Geçerlilik Başı', 'Geçerlilik Sonu', 'Durum']];
     list.forEach(function(p){
-      a.push([p.brand || '', p.name, p.desc || '', p.costPrice || 0, p.marginPercent || 0, p.currency || 'TL']);
-      hist.push([p.brand || '', p.name, p.costPrice || 0, p.marginPercent || 0, p.currency || 'TL', dShort(p.priceSince), '', 'Aktif']);
-      (p.priceHistory || []).forEach(function(h){ hist.push([p.brand || '', p.name, h.costPrice, h.marginPercent, h.currency, dShort(h.validFrom), dShort(h.validTo), 'Pasif']); });
+      a.push([p.no, p.brand || '', p.name, p.desc || '', p.costPrice || 0, p.marginPercent || 0, p.currency || 'TL']);
+      hist.push([p.no, p.brand || '', p.name, p.costPrice || 0, p.marginPercent || 0, p.currency || 'TL', dShort(p.priceSince), '', 'Aktif']);
+      (p.priceHistory || []).forEach(function(h){ hist.push([p.no, p.brand || '', p.name, h.costPrice, h.marginPercent, h.currency, dShort(h.validFrom), dShort(h.validTo), 'Pasif']); });
     });
     var ws = XLSX.utils.aoa_to_sheet(a), ws2 = XLSX.utils.aoa_to_sheet(hist);
-    xlSetWidths(ws, [18, 36, 36, 14, 10, 14]); xlSetWidths(ws2, [18, 36, 14, 10, 12, 16, 16, 10]);
+    xlSetWidths(ws, [8, 18, 36, 36, 14, 10, 14]); xlSetWidths(ws2, [8, 18, 36, 14, 10, 12, 16, 16, 10]);
     var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Ürünler'); XLSX.utils.book_append_sheet(wb, ws2, 'Fiyat Geçmişi');
     xlDownload(wb, 'urunler-' + todayISO() + '.xlsx');
   });
   document.getElementById('prodImportBtn').addEventListener('click', function(){ document.getElementById('prodImportFile').click(); });
   function normHead(s){ return String(s == null ? '' : s).toLocaleLowerCase('tr').replace(/[\s_.%()\/-]+/g, '').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c'); }
-  var HEAD_MAP = { marka:'brand', brand:'brand', urun:'name', urunadi:'name', urunmodeladi:'name', model:'name', name:'name', aciklama:'desc', description:'desc',
+  var HEAD_MAP = { id:'id', urunid:'id', urunno:'id', no:'id', marka:'brand', brand:'brand', urun:'name', urunadi:'name', urunmodeladi:'name', model:'name', name:'name', aciklama:'desc', description:'desc',
     alisfiyati:'price', fiyat:'price', alis:'price', price:'price', marj:'margin', karmarji:'margin', margin:'margin', parabirimi:'currency', parab:'currency', doviz:'currency', currency:'currency' };
   function parseNum(v){
     if (typeof v === 'number') return v;
@@ -1987,43 +1989,54 @@
     for (var r = hi + 1; r < aoa.length; r++) {
       var row = aoa[r], g = function(k){ return (k in cols) ? row[cols[k]] : ''; };
       var name = String(g('name') || '').trim();
-      if (!name && !String(g('price') || '').toString().trim()) continue;   // boş satır
-      var line = r + 1, bad = [];
+      if (!name && !String(g('price') || '').toString().trim() && String(g('id') == null ? '' : g('id')).trim() === '') continue;   // boş satır
+      var line = r + 1, bad = [], idRaw = g('id'), idv = '';
+      if (String(idRaw == null ? '' : idRaw).trim() !== '') { idv = parseInt(String(idRaw).replace(/\D/g, ''), 10); if (!(idv > 0)) { bad.push('ID geçersiz'); idv = ''; } }
       if (!name) bad.push('ürün adı boş');
       var price = parseNum(g('price')); if (isNaN(price) || price < 0) bad.push('alış fiyatı geçersiz');
       var cur = parseCur(g('currency')); if (!cur) bad.push('para birimi TL/USD/EUR olmalı');
       var mg = String(g('margin')).trim() === '' ? 12 : parseNum(g('margin')); if (isNaN(mg) || mg < 0) bad.push('marj geçersiz');
       if (bad.length) { errs.push('Satır ' + line + ': ' + bad.join(', ')); continue; }
-      out.push({ brand: String(g('brand') || '').trim(), name: name, desc: String(g('desc') || '').trim(), costPrice: price, marginPercent: mg, currency: cur });
+      out.push({ line: line, id: idv, brand: String(g('brand') || '').trim(), name: name, desc: String(g('desc') || '').trim(), costPrice: price, marginPercent: mg, currency: cur });
     }
     return { rows: out, errors: errs };
   }
   function classifyRows(rows){
-    var by = {}; (productsCache || []).forEach(function(p){ by[(p.brand || '').toLowerCase() + '|' + p.name.toLowerCase()] = p; });
-    var c = { add: 0, price: 0, upd: 0, same: 0 };
+    var byNo = {}, byName = {}, seen = {}; (productsCache || []).forEach(function(p){ byNo[p.no] = p; byName[(p.brand || '').toLowerCase() + '|' + p.name.toLowerCase()] = p; });
+    var c = { add: 0, price: 0, upd: 0, same: 0, bad: [], ok: [] };
     rows.forEach(function(r){
-      var p = by[r.brand.toLowerCase() + '|' + r.name.toLowerCase()];
-      if (!p) c.add++; else if (Math.abs((p.costPrice || 0) - r.costPrice) > 1e-9 || p.currency !== r.currency) c.price++;
-      else if ((p.desc || '') !== r.desc || (p.marginPercent || 0) !== r.marginPercent) c.upd++; else c.same++;
+      var k = r.brand.toLowerCase() + '|' + r.name.toLowerCase();
+      if (r.id !== '') {
+        var p = byNo[r.id];
+        if (!p) { c.bad.push('Satır ' + r.line + ': ID ' + r.id + ' kayıtlı değil'); return; }
+        if (seen[r.id]) { c.bad.push('Satır ' + r.line + ': ID ' + r.id + ' dosyada birden fazla'); return; }
+        seen[r.id] = 1;
+        var o = byName[k]; if (o && o !== p) { c.bad.push('Satır ' + r.line + ': "' + r.name + '" adı başka bir üründe (ID ' + o.no + ') kullanılıyor'); return; }
+        c.ok.push(r);
+        if (Math.abs((p.costPrice || 0) - r.costPrice) > 1e-9 || p.currency !== r.currency) c.price++;
+        else if ((p.name !== r.name) || (p.brand || '') !== r.brand || (p.desc || '') !== r.desc || (p.marginPercent || 0) !== r.marginPercent) c.upd++; else c.same++;
+      } else {
+        if (byName[k]) { c.bad.push('Satır ' + r.line + ': "' + r.name + '" zaten kayıtlı (ID ' + byName[k].no + '); güncellemek için ID yazın'); return; }
+        byName[k] = { no: -1, name: r.name, brand: r.brand }; c.ok.push(r); c.add++;
+      }
     });
     return c;
   }
   function renderImportPreview(res, fname){
     var box = document.getElementById('prodImportPreview');
     if (res.error) { box.innerHTML = '<div class="status-msg err">' + escapeHtml(res.error) + '</div>'; return; }
-    importRows = res.rows;
-    var c = classifyRows(res.rows);
-    box.innerHTML = '<div class="panel" style="padding:12px; margin-bottom:12px;"><div><b>' + escapeHtml(fname) + '</b> — ' + res.rows.length + ' geçerli satır</div>' +
-      '<div style="margin:6px 0; font-size:13px;">Yeni ürün: <b>' + c.add + '</b> · Fiyatı değişecek (eski fiyat pasife alınır): <b>' + c.price + '</b> · Diğer güncelleme: <b>' + c.upd + '</b> · Değişmeyen: <b>' + c.same + '</b></div>' +
-      (res.errors.length ? '<div class="status-msg err" style="white-space:pre-line;">' + res.errors.length + ' satır atlanacak:\n' + escapeHtml(res.errors.slice(0, 15).join('\n')) + (res.errors.length > 15 ? '\n…' : '') + '</div>' : '') +
-      '<div style="display:flex; gap:8px; margin-top:8px;"><button class="generate-btn" id="prodImportConfirm" type="button" ' + (res.rows.length ? '' : 'disabled') + '>İçe Aktar</button><button class="picker-btn" id="prodImportCancel" type="button">Vazgeç</button></div>' +
+    var c = classifyRows(res.rows); importRows = c.ok; var allErrs = res.errors.concat(c.bad);
+    box.innerHTML = '<div class="panel" style="padding:12px; margin-bottom:12px;"><div><b>' + escapeHtml(fname) + '</b> — ' + importRows.length + ' aktarılacak satır</div>' +
+      '<div style="margin:6px 0; font-size:13px;">Yeni ürün: <b>' + c.add + '</b> · Fiyatı değişecek (eski fiyat pasife alınır): <b>' + c.price + '</b> · Diğer değişiklik: <b>' + c.upd + '</b> · Değişmeyen: <b>' + c.same + '</b></div>' +
+      (allErrs.length ? '<div class="status-msg err" style="white-space:pre-line;">' + allErrs.length + ' satır atlanacak:\n' + escapeHtml(allErrs.slice(0, 15).join('\n')) + (allErrs.length > 15 ? '\n…' : '') + '</div>' : '') +
+      '<div style="display:flex; gap:8px; margin-top:8px;"><button class="generate-btn" id="prodImportConfirm" type="button" ' + (importRows.length ? '' : 'disabled') + '>İçe Aktar</button><button class="picker-btn" id="prodImportCancel" type="button">Vazgeç</button></div>' +
       '<div class="status-msg" id="prodImportStatus"></div></div>';
     document.getElementById('prodImportCancel').addEventListener('click', function(){ box.innerHTML = ''; importRows = []; });
     document.getElementById('prodImportConfirm').addEventListener('click', function(){
       var st = document.getElementById('prodImportStatus'), btn = this; btn.disabled = true; st.textContent = 'Aktarılıyor…'; st.className = 'status-msg';
       api('POST', '/api/products/import', { rows: importRows }).then(function(r){
         return refreshProducts().then(function(){
-          box.innerHTML = '<div class="status-msg ok">Aktarım tamam: ' + r.added + ' yeni, ' + r.priceChanged + ' fiyat değişikliği (eski fiyatlar pasife alındı), ' + r.updated + ' güncelleme (fiyat değişimi dahil), ' + r.unchanged + ' değişmeyen.</div>';
+          box.innerHTML = '<div class="status-msg ok">Aktarım tamam: ' + r.added + ' yeni, ' + r.updated + ' güncellenen (' + r.priceChanged + ' fiyat değişikliği; eski fiyatlar pasife alındı), ' + r.unchanged + ' değişmeyen.' + ((r.skipped && r.skipped.length) ? '<br>Atlanan: ' + escapeHtml(r.skipped.join(' | ')) : '') + '</div>';
           importRows = [];
         });
       }).catch(function(err){ st.textContent = 'Aktarım hatası: ' + err.message; st.className = 'status-msg err'; btn.disabled = false; });
