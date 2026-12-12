@@ -291,6 +291,10 @@
   .hq-amt .hq-total{ border-top:1px solid var(--line-soft); margin-top:2px; padding-top:2px; font-weight:700; font-size:13px; }
   .hq-amt span:first-child{ color:var(--muted); font-family:inherit; }
   .hq-status{ text-align:right; font-size:13px; }
+  #toast{ position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--paper); padding:11px 18px; border-radius:10px; font-size:13.5px; box-shadow:0 8px 24px rgba(0,0,0,.28); z-index:9999; max-width:92vw; opacity:0; pointer-events:none; transition:opacity .2s; }
+  #toast.show{ opacity:1; }
+  .view-btn.primary{ background:#2952A3; color:#fff; border-color:#2952A3; font-weight:700; }
+  .view-btn.primary:hover{ background:#1f4088; }
   .hq .quote-card-actions{ margin-top:10px; padding-top:9px; }
   @media (max-width:900px){ .hq-main{ grid-template-columns:1fr 1fr; } .hq-status{ text-align:left; } }
   @media (max-width:560px){ .hq-main{ grid-template-columns:1fr; } }
@@ -904,6 +908,7 @@
   #app-content.unlocked{ display:block; }
 </style>
 
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 (function(){
   var CUR_SYMBOL = { TL:'₺', USD:'$', EUR:'€' };
@@ -2413,7 +2418,7 @@
     var open = (r.status === 'onaylandi' || r.status === 'reddedildi' || r.status === 'faturalandi');
     var approveBtn = open ? '' : '<button class="view-btn" type="button" data-act="approve" data-idx="' + idx + '">Onaylandı</button>';
     var rejectBtn = open ? '' : '<button class="view-btn" type="button" data-act="reject" data-idx="' + idx + '" style="color:#B3261E; border-color:#E8B4AE;">Onaylanmadı</button>';
-    var invoiceBtn = (r.status === 'onaylandi') ? '<button class="view-btn" type="button" data-act="invoice" data-idx="' + idx + '">Faturalandı İşaretle</button>' : '';
+    var invoiceBtn = (r.status === 'onaylandi') ? '<button class="view-btn primary" type="button" data-act="invoice" data-idx="' + idx + '">Faturalandı İşaretle</button>' : '';
     var contentEditBtn = (!r.status) ? '<button class="view-btn" type="button" data-act="contentEdit" data-idx="' + idx + '">İçeriği Düzenle</button>' : '';
     var its = (r.items || []).slice();
     if (hist.brand || hist.product) its.sort(function(x, y){ return (itemMatches(y, map) ? 1 : 0) - (itemMatches(x, map) ? 1 : 0); });   // süzgece uyan kalemler öne
@@ -2677,12 +2682,18 @@
 
   function getArchiveArray(){ return cloudReady ? archiveCache : getLocalArchive(); }
 
-  function persistRecordUpdate(idx, changes){
+  var toastTimer = null;
+  function toast(msg){
+    var el = gid('toast'); if (!el) return;
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 4200);
+  }
+  function persistRecordUpdate(idx, changes, doneMsg){
     var arr = getArchiveArray();
     var record = arr[idx];
     if (!record) return;
     if (cloudReady) {
-      quotesColRef.doc(record._id).update(changes).catch(function(err){ alert('Güncelleme hatası: ' + err.message); });
+      quotesColRef.doc(record._id).update(changes).then(function(){ if (doneMsg) toast(doneMsg); }).catch(function(err){ alert('Güncelleme hatası: ' + err.message); renderHistoryView(); });
     } else {
       Object.assign(record, changes);
       saveLocalArchive(arr);
@@ -2728,13 +2739,14 @@
     if (act === 'view') {
       openPreviewModal(record, false);
     } else if (act === 'approve') {
-      persistRecordUpdate(idx, { status: 'onaylandi', statusDate: todayISO() });
+      persistRecordUpdate(idx, { status: 'onaylandi', statusDate: todayISO() }, (record.offerNo || 'Teklif') + ' onaylandı → Onaylandı sekmesine taşındı.');
     } else if (act === 'reject') {
       var note = prompt('(' + (record.offerNo || 'Teklif') + ' — ' + (record.custName || '—') + ') Neden onaylanmadı? Kısa bir not ekleyebilirsiniz (boş bırakabilirsiniz):', '');
       if (note === null) return;
-      persistRecordUpdate(idx, { status: 'reddedildi', statusDate: todayISO(), rejectNote: note.trim() });
+      persistRecordUpdate(idx, { status: 'reddedildi', statusDate: todayISO(), rejectNote: note.trim() }, (record.offerNo || 'Teklif') + ' → Onaylanmadı sekmesine taşındı.');
     } else if (act === 'invoice') {
-      persistRecordUpdate(idx, { status: 'faturalandi', statusDate: todayISO() });
+      btn.disabled = true; btn.textContent = 'İşaretleniyor…';
+      persistRecordUpdate(idx, { status: 'faturalandi', statusDate: todayISO() }, (record.offerNo || 'Teklif') + ' faturalandı → Faturalandı sekmesine taşındı.');
     } else if (act === 'contentEdit') {
       loadQuoteForEdit(record, record._id || idx);
     } else if (act === 'edit') {
