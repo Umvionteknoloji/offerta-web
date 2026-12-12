@@ -267,6 +267,29 @@
   .chip[data-st="onaylandi"].active{ background:#2E7D4F; }
   .chip[data-st="faturalandi"].active{ background:#2952A3; }
   .chip[data-st="reddedildi"].active{ background:#B3261E; }
+  .hist-sumbar{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .hs-chip{ background:var(--paper); border:1px solid var(--line); border-top:3px solid var(--muted); border-radius:8px; padding:6px 10px; font-size:12px; min-width:150px; }
+  .hs-chip b{ font-size:12.5px; } .hs-chip .hs-n{ color:var(--muted); margin-left:4px; }
+  .hs-chip .hs-sum{ font-family:'IBM Plex Mono', var(--mono-fallback); font-size:11px; color:var(--muted); margin-top:2px; }
+  .hist-rows{ display:flex; flex-direction:column; gap:8px; }
+  .hq{ border:1px solid var(--line); border-left:4px solid var(--muted); border-radius:9px; background:var(--paper); padding:11px 14px; }
+  .hq-main{ display:grid; grid-template-columns:minmax(150px,1.1fr) minmax(220px,2fr) minmax(170px,1.1fr) minmax(110px,.7fr); gap:14px; align-items:start; }
+  .hq-id{ font-family:'IBM Plex Mono', var(--mono-fallback); font-size:12px; color:var(--ink-soft); font-weight:600; }
+  .hq-cust{ font-weight:700; font-size:14px; word-break:break-word; margin-top:1px; }
+  .hq-meta{ font-size:11.5px; color:var(--muted); margin-top:2px; }
+  .hq-item{ font-size:12.5px; line-height:1.35; margin-bottom:4px; }
+  .hq-item:last-child{ margin-bottom:0; }
+  .hq-brand{ display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.2px; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-right:5px; color:var(--ink-soft); }
+  .hq-qty{ color:var(--muted); white-space:nowrap; }
+  .hq-more{ font-size:11.5px; color:var(--muted); }
+  .hq-amt{ font-size:12px; font-family:'IBM Plex Mono', var(--mono-fallback); }
+  .hq-amt div{ display:flex; justify-content:space-between; gap:10px; line-height:1.55; }
+  .hq-amt .hq-total{ border-top:1px solid var(--line-soft); margin-top:2px; padding-top:2px; font-weight:700; font-size:13px; }
+  .hq-amt span:first-child{ color:var(--muted); font-family:inherit; }
+  .hq-status{ text-align:right; font-size:13px; }
+  .hq .quote-card-actions{ margin-top:10px; padding-top:9px; }
+  @media (max-width:900px){ .hq-main{ grid-template-columns:1fr 1fr; } .hq-status{ text-align:left; } }
+  @media (max-width:560px){ .hq-main{ grid-template-columns:1fr; } }
   .hist-col{ background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px; min-width:0; }
   .hist-col-head{ border-top:4px solid var(--muted); background:var(--paper); border-radius:6px; padding:9px 11px; margin-bottom:10px; border-left:1px solid var(--line-soft); border-right:1px solid var(--line-soft); border-bottom:1px solid var(--line-soft); }
   .hist-col-title{ font-weight:800; font-size:13.5px; color:var(--ink); display:flex; align-items:center; gap:7px; }
@@ -630,7 +653,7 @@
   <div class="screen" id="screen-history">
     <div class="list-screen hist-wide">
       <div class="screen-title">Geçmiş Teklifler <span id="archiveCount" style="color:var(--muted); font-weight:500; font-size:14px;"></span></div>
-      <div class="screen-sub">Teklifler duruma göre yan yana gruplanır. Marka, ürün, durum ve tarihe göre süzün; aşağıda rapor ve grafik aynı süzgeci izler.</div>
+      <div class="screen-sub">Teklifler satır satır listelenir; her satırda ilk 2 ürün, marka ve KDV'siz / KDV / KDV dahil tutar görünür. Marka, ürün, durum ve tarihe göre süzün; aşağıda rapor ve grafik aynı süzgeci izler.</div>
       <div id="archiveWrap">
         <div class="empty-hint" id="archiveEmpty">Henüz oluşturulmuş bir teklif yok.</div>
         <div id="archiveContent" style="display:none;">
@@ -651,7 +674,8 @@
           </div>
           <div class="hist-bar"><span id="histSummary" class="hint"></span><button class="view-btn" id="fltClear" type="button">Filtreleri temizle</button></div>
 
-          <div id="archiveList" class="hist-board"></div>
+          <div id="histSumBar" class="hist-sumbar"></div>
+          <div id="archiveList" class="hist-rows"></div>
           <button class="del-btn" id="clearArchiveBtn" type="button" style="margin-top:10px;">Geçmişi Temizle</button>
 
           <div class="hist-section">
@@ -2371,19 +2395,55 @@
     renderStatusChips();
   }
 
+  function quoteNet(r){                                                       // KDV hariç (indirim sonrası) tutar
+    if (r.netTotal != null) return r.netTotal;
+    if (r.subtotal != null) return r.subtotal - (r.discountAmount || 0);
+    return (r.grandTotal || 0) - (r.vatAmount || 0);
+  }
+  function rowHtml(r, idx, map){
+    var sym = symOf(r), net = quoteNet(r), vat = (r.vatAmount != null) ? r.vatAmount : Math.max(0, (r.grandTotal || 0) - net);
+    var open = (r.status === 'onaylandi' || r.status === 'reddedildi' || r.status === 'faturalandi');
+    var approveBtn = open ? '' : '<button class="view-btn" type="button" data-act="approve" data-idx="' + idx + '">Onaylandı</button>';
+    var rejectBtn = open ? '' : '<button class="view-btn" type="button" data-act="reject" data-idx="' + idx + '" style="color:#B3261E; border-color:#E8B4AE;">Onaylanmadı</button>';
+    var invoiceBtn = (r.status === 'onaylandi') ? '<button class="view-btn" type="button" data-act="invoice" data-idx="' + idx + '">Faturalandı İşaretle</button>' : '';
+    var contentEditBtn = (!r.status) ? '<button class="view-btn" type="button" data-act="contentEdit" data-idx="' + idx + '">İçeriği Düzenle</button>' : '';
+    var its = (r.items || []).slice();
+    if (hist.brand || hist.product) its.sort(function(x, y){ return (itemMatches(y, map) ? 1 : 0) - (itemMatches(x, map) ? 1 : 0); });   // süzgece uyan kalemler öne
+    var shown = its.slice(0, 2).map(function(it){
+      var b = brandOfItem(it, map);
+      return '<div class="hq-item">' + (b ? '<span class="hq-brand">' + escapeHtml(b) + '</span>' : '') + escapeHtml(it.name || '—') + ' <span class="hq-qty">× ' + fmt(it.qty || 0).replace(/,00$/, '') + '</span></div>';
+    }).join('');
+    var more = its.length > 2 ? '<div class="hq-more">+ ' + (its.length - 2) + ' ürün daha</div>' : '';
+    var vr = (r.vatRate != null && r.vatRate !== '') ? ' (%' + fmt(r.vatRate).replace(/,00$/, '') + ')' : '';
+    var disc = (r.discountAmount || 0) > 0 ? '<div><span>Özel indirim</span><span>− ' + escapeHtml(sym) + ' ' + fmt(r.discountAmount) + '</span></div>' : '';
+    return '<div class="hq" style="border-left-color:' + STATUS_META[keyOf(r)].color + ';">' +
+      '<div class="hq-main">' +
+        '<div><div class="hq-id">' + escapeHtml(r.offerNo || '—') + '</div><div class="hq-cust">' + escapeHtml(r.custName || '—') + '</div>' +
+          '<div class="hq-meta">' + escapeHtml(formatDateTR(r.date)) + (r.preparedBy ? ' · ' + escapeHtml(r.preparedBy) : '') + '</div></div>' +
+        '<div>' + (shown || '<div class="hq-more">Kalem yok</div>') + more + '</div>' +
+        '<div class="hq-amt">' + disc + '<div><span>KDV hariç</span><span>' + escapeHtml(sym) + ' ' + fmt(net) + '</span></div>' +
+          '<div><span>KDV' + vr + '</span><span>' + escapeHtml(sym) + ' ' + fmt(vat) + '</span></div>' +
+          '<div class="hq-total"><span>KDV dahil</span><span>' + escapeHtml(sym) + ' ' + fmt(r.grandTotal || 0) + '</span></div></div>' +
+        '<div class="hq-status">' + statusBadgeHtml(r) + '</div>' +
+      '</div>' +
+      '<div class="quote-card-actions">' +
+        '<button class="view-btn" type="button" data-act="view" data-idx="' + idx + '">Görüntüle</button>' +
+        approveBtn + rejectBtn + invoiceBtn + contentEditBtn +
+        '<button class="view-btn" type="button" data-act="edit" data-idx="' + idx + '">Durumu Değiştir</button>' +
+        '<button class="del-btn" type="button" data-act="delete" data-idx="' + idx + '">Sil</button>' +
+      '</div></div>';
+  }
   function renderBoard(arr, map){
     var cols = BOARD_ORDER.filter(function(k){ return !hist.statuses.length || hist.statuses.indexOf(k) > -1; });
-    var buckets = { pending: [], onaylandi: [], faturalandi: [], reddedildi: [] }, shown = 0;
-    arr.forEach(function(r, idx){ if (matchQuote(r, map, false)) { buckets[keyOf(r)].push({ r: r, idx: idx }); shown++; } });
-    gid('archiveList').innerHTML = cols.map(function(k){
+    var buckets = { pending: [], onaylandi: [], faturalandi: [], reddedildi: [] }, shown = [];
+    arr.forEach(function(r, idx){ if (matchQuote(r, map, false)) { buckets[keyOf(r)].push({ r: r, idx: idx }); shown.push({ r: r, idx: idx }); } });
+    gid('histSumBar').innerHTML = cols.map(function(k){
       var m = STATUS_META[k], b = buckets[k];
-      return '<div class="hist-col" data-col="' + k + '"><div class="hist-col-head" style="border-top-color:' + m.color + ';">' +
-        '<div class="hist-col-title">' + m.label + ' <span class="hist-col-count">' + b.length + '</span></div>' +
-        '<div class="hist-col-sum">' + sumsHtml(b) + '</div></div>' +
-        (b.length ? b.map(function(x){ return cardHtml(x.r, x.idx); }).join('') : '<div class="hist-col-empty">Kayıt yok</div>') + '</div>';
+      return '<div class="hs-chip" style="border-top-color:' + m.color + ';"><b>' + m.label + '</b><span class="hs-n">' + b.length + '</span><div class="hs-sum">' + sumsHtml(b) + ' <span style="font-family:inherit;">(KDV dahil)</span></div></div>';
     }).join('');
+    gid('archiveList').innerHTML = shown.length ? shown.map(function(x){ return rowHtml(x.r, x.idx, map); }).join('') : '<div class="empty-hint">Süzgece uyan teklif yok.</div>';
     var filtered = hist.brand || hist.product || hist.statuses.length || hist.from || hist.to || hist.q;
-    gid('histSummary').textContent = shown + ' teklif gösteriliyor' + (filtered ? ' (toplam ' + arr.length + ')' : '');
+    gid('histSummary').textContent = shown.length + ' teklif gösteriliyor' + (filtered ? ' (toplam ' + arr.length + ')' : '');
   }
 
   // ---- Döviz kurları: teklif tarihindeki TCMB kuru (sunucu önbelleğinden) ----
