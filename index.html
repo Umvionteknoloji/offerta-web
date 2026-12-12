@@ -268,6 +268,9 @@
   .chip[data-st="faturalandi"].active{ background:#2952A3; }
   .chip[data-st="reddedildi"].active{ background:#B3261E; }
   .hist-sumbar{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  button.hs-chip{ font-family:inherit; color:var(--ink); text-align:left; cursor:pointer; }
+  button.hs-chip:hover{ background:var(--bg); }
+  .hs-chip.active{ background:var(--bg); box-shadow:0 0 0 2px var(--amber); }
   .hs-chip{ background:var(--paper); border:1px solid var(--line); border-top:3px solid var(--muted); border-radius:8px; padding:6px 10px; font-size:12px; min-width:150px; }
   .hs-chip b{ font-size:12.5px; } .hs-chip .hs-n{ color:var(--muted); margin-left:4px; }
   .hs-chip .hs-sum{ font-family:'IBM Plex Mono', var(--mono-fallback); font-size:11px; color:var(--muted); margin-top:2px; }
@@ -654,7 +657,7 @@
   <div class="screen" id="screen-history">
     <div class="list-screen hist-wide">
       <div class="screen-title">Geçmiş Teklifler <span id="archiveCount" style="color:var(--muted); font-weight:500; font-size:14px;"></span></div>
-      <div class="screen-sub">Teklifler satır satır listelenir; her satırda ilk 2 ürün, marka ve KDV'siz / KDV / KDV dahil tutar görünür. Marka, ürün, durum ve tarihe göre süzün; aşağıda rapor ve grafik aynı süzgeci izler.</div>
+      <div class="screen-sub">Üstteki sekmelerden (Tümü / Onay Bekliyor / Onaylandı…) birini seçerek yalnızca o durumdaki teklifleri görün. Teklifler satır satır listelenir; her satırda ilk 2 ürün, marka ve KDV'siz / KDV / KDV dahil tutar görünür. Marka, ürün, durum ve tarihe göre süzün; aşağıda rapor ve grafik aynı süzgeci izler.</div>
       <div id="archiveWrap">
         <div class="empty-hint" id="archiveEmpty">Henüz oluşturulmuş bir teklif yok.</div>
         <div id="archiveContent" style="display:none;">
@@ -2301,7 +2304,7 @@
   var BOARD_ORDER = ['pending', 'onaylandi', 'faturalandi', 'reddedildi'];
   var CHART_ORDER = ['faturalandi', 'pending', 'onaylandi', 'reddedildi'];
   var NO_BRAND = 'Markasız';
-  var hist = { brand: '', product: '', statuses: [], from: '', to: '', q: '', rptMode: 'brand', chartMetric: 'count' };
+  var hist = { brand: '', product: '', statuses: [], from: '', to: '', q: '', tab: 'all', rptMode: 'brand', chartMetric: 'count' };
 
   function keyOf(r){ return (r.status === 'onaylandi' || r.status === 'faturalandi' || r.status === 'reddedildi') ? r.status : 'pending'; }
   function catalogBrandMap(){
@@ -2372,6 +2375,10 @@
       b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
+  gid('histSumBar').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-tab]'); if (!b) return;
+    hist.tab = b.getAttribute('data-tab'); renderBoard(getArchiveArray(), catalogBrandMap());
+  });
   gid('fltStatusChips').addEventListener('click', function(e){
     var b = e.target.closest('button[data-st]'); if (!b) return;
     var st = b.getAttribute('data-st');
@@ -2438,13 +2445,15 @@
     var cols = BOARD_ORDER.filter(function(k){ return !hist.statuses.length || hist.statuses.indexOf(k) > -1; });
     var buckets = { pending: [], onaylandi: [], faturalandi: [], reddedildi: [] }, shown = [];
     arr.forEach(function(r, idx){ if (matchQuote(r, map, false)) { buckets[keyOf(r)].push({ r: r, idx: idx }); shown.push({ r: r, idx: idx }); } });
-    gid('histSumBar').innerHTML = cols.map(function(k){
-      var m = STATUS_META[k], b = buckets[k];
-      return '<div class="hs-chip" style="border-top-color:' + m.color + ';"><b>' + m.label + '</b><span class="hs-n">' + b.length + '</span><div class="hs-sum">' + sumsHtml(b) + ' <span style="font-family:inherit;">(KDV dahil)</span></div></div>';
-    }).join('');
-    gid('archiveList').innerHTML = shown.length ? shown.map(function(x){ return rowHtml(x.r, x.idx, map); }).join('') : '<div class="empty-hint">Süzgece uyan teklif yok.</div>';
+    if (hist.tab !== 'all' && cols.indexOf(hist.tab) < 0) hist.tab = 'all';           // sekme artık görünmüyorsa Tümü'ne dön
+    var tabHtml = function(k, label, color, list){
+      return '<button type="button" class="hs-chip' + (hist.tab === k ? ' active' : '') + '" data-tab="' + k + '" aria-pressed="' + (hist.tab === k ? 'true' : 'false') + '" style="border-top-color:' + color + ';"><b>' + label + '</b><span class="hs-n">' + list.length + '</span><div class="hs-sum">' + sumsHtml(list) + ' <span style="font-family:inherit;">(KDV dahil)</span></div></button>';
+    };
+    gid('histSumBar').innerHTML = tabHtml('all', 'Tümü', 'var(--amber)', shown) + cols.map(function(k){ return tabHtml(k, STATUS_META[k].label, STATUS_META[k].color, buckets[k]); }).join('');
+    if (hist.tab !== 'all') shown = buckets[hist.tab];
+    gid('archiveList').innerHTML = shown.length ? shown.map(function(x){ return rowHtml(x.r, x.idx, map); }).join('') : '<div class="empty-hint">Bu sekmede teklif yok.</div>';
     var filtered = hist.brand || hist.product || hist.statuses.length || hist.from || hist.to || hist.q;
-    gid('histSummary').textContent = shown.length + ' teklif gösteriliyor' + (filtered ? ' (toplam ' + arr.length + ')' : '');
+    gid('histSummary').textContent = shown.length + ' teklif gösteriliyor' + ((filtered || hist.tab !== 'all') ? ' (toplam ' + arr.length + ')' : '');
   }
 
   // ---- Döviz kurları: teklif tarihindeki TCMB kuru (sunucu önbelleğinden) ----
@@ -2627,7 +2636,7 @@
     el.addEventListener('change', handler); el.addEventListener('input', handler);
   });
   gid('fltClear').addEventListener('click', function(){
-    hist.brand = ''; hist.product = ''; hist.statuses = []; hist.from = ''; hist.to = ''; hist.q = '';
+    hist.tab = 'all'; hist.brand = ''; hist.product = ''; hist.statuses = []; hist.from = ''; hist.to = ''; hist.q = '';
     gid('fltFrom').value = ''; gid('fltTo').value = ''; gid('fltSearch').value = '';
     renderFilterOptions(getArchiveArray()); renderHistoryView();
   });
