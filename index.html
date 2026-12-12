@@ -281,6 +281,7 @@
   .hq-item:last-child{ margin-bottom:0; }
   .hq-brand{ display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.2px; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 5px; margin-right:5px; color:var(--ink-soft); }
   .hq-qty{ color:var(--muted); white-space:nowrap; }
+  .hq-desc{ font-size:11.5px; color:var(--muted); margin-top:1px; word-break:break-word; }
   .hq-more{ font-size:11.5px; color:var(--muted); }
   .hq-amt{ font-size:12px; font-family:'IBM Plex Mono', var(--mono-fallback); }
   .hq-amt div{ display:flex; justify-content:space-between; gap:10px; line-height:1.55; }
@@ -2411,7 +2412,7 @@
     if (hist.brand || hist.product) its.sort(function(x, y){ return (itemMatches(y, map) ? 1 : 0) - (itemMatches(x, map) ? 1 : 0); });   // süzgece uyan kalemler öne
     var shown = its.slice(0, 2).map(function(it){
       var b = brandOfItem(it, map);
-      return '<div class="hq-item">' + (b ? '<span class="hq-brand">' + escapeHtml(b) + '</span>' : '') + escapeHtml(it.name || '—') + ' <span class="hq-qty">× ' + fmt(it.qty || 0).replace(/,00$/, '') + '</span></div>';
+      return '<div class="hq-item">' + (b ? '<span class="hq-brand">' + escapeHtml(b) + '</span>' : '') + escapeHtml(it.name || '—') + ' <span class="hq-qty">× ' + fmt(it.qty || 0).replace(/,00$/, '') + '</span>' + (it.desc ? '<div class="hq-desc">' + escapeHtml(it.desc) + '</div>' : '') + '</div>';
     }).join('');
     var more = its.length > 2 ? '<div class="hq-more">+ ' + (its.length - 2) + ' ürün daha</div>' : '';
     var vr = (r.vatRate != null && r.vatRate !== '') ? ' (%' + fmt(r.vatRate).replace(/,00$/, '') + ')' : '';
