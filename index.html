@@ -2513,7 +2513,7 @@
   // ---- Rapor ----
   function computeReport(arr, map, mode){
     var rows = {}, used = {}, usedQty = 0, dates = {};
-    var tot = { orig: {}, usd: 0, tl: 0, missUsd: {}, missTl: {}, byCur: {} };
+    var tot = { orig: {}, vat: {}, usd: 0, tl: 0, missUsd: {}, missTl: {}, byCur: {} };
     arr.forEach(function(r, qi){
       if (!matchQuote(r, map, false)) return;
       var cur = r.currency || 'TL', rt = fxFor(r.date);
@@ -2523,18 +2523,19 @@
       lines.forEach(function(x){
         if (!itemMatches(x.it, map)) return;
         var key = mode === 'brand' ? (brandOfItem(x.it, map) || NO_BRAND) : productOfItem(x.it);
-        var row = rows[key] || (rows[key] = { label: key, quotes: {}, qty: 0, orig: {}, usd: 0, tl: 0, missUsd: {}, missTl: {}, byCur: {} });
+        var row = rows[key] || (rows[key] = { label: key, quotes: {}, qty: 0, orig: {}, vat: {}, usd: 0, tl: 0, missUsd: {}, missTl: {}, byCur: {} });
         var net = x.line * (1 - ratio), usd = null, tl = null;
         if (cur === 'USD') { usd = net; tl = rt ? net * rt.usd : null; }
         else if (cur === 'EUR') { tl = rt ? net * rt.eur : null; usd = rt ? net * rt.eur / rt.usd : null; }
         else { tl = net; usd = rt ? net / rt.usd : null; }
         [row, tot].forEach(function(g){
           g.orig[cur] = (g.orig[cur] || 0) + net;
+          g.vat[cur] = (g.vat[cur] || 0) + net * (r.vatRate || 0) / 100;
           if (usd === null) g.missUsd[qi] = 1; else g.usd += usd;
           if (tl === null) g.missTl[qi] = 1; else g.tl += tl;
         });
-        var bc = row.byCur[cur] || (row.byCur[cur] = { orig: 0, usd: 0, tl: 0, missUsd: false, missTl: false });
-        bc.orig += net; if (usd === null) bc.missUsd = true; else bc.usd += usd; if (tl === null) bc.missTl = true; else bc.tl += tl;
+        var bc = row.byCur[cur] || (row.byCur[cur] = { vat: 0, orig: 0, usd: 0, tl: 0, missUsd: false, missTl: false });
+        bc.orig += net; bc.vat += net * (r.vatRate || 0) / 100; if (usd === null) bc.missUsd = true; else bc.usd += usd; if (tl === null) bc.missTl = true; else bc.tl += tl;
         row.quotes[qi] = 1; row.qty += (x.it.qty || 0); used[qi] = 1; usedQty += (x.it.qty || 0);
         if (r.date) dates[r.date] = 1;
       });
@@ -2544,6 +2545,7 @@
     tot.count = Object.keys(used).length; tot.qty = usedQty;
     return { rows: list, total: tot, dates: Object.keys(dates).sort() };
   }
+  function sumAm(a, b){ var o = {}; Object.keys(a).forEach(function(k){ o[k] = a[k] + (b[k] || 0); }); return o; }
   function amountsHtml(am){
     var ks = Object.keys(am);
     return ks.length ? ks.map(function(c){ return escapeHtml(CUR_SYMBOL[c] || c) + ' ' + fmt(am[c]); }).join('<br/>') : '—';
@@ -2569,12 +2571,12 @@
     var fxb = gid('fxRetryBtn'); if (fxb) fxb.addEventListener('click', function(){ fx.error = ''; renderReport(getArchiveArray(), catalogBrandMap()); });
     if (!rep.rows.length) { gid('rptTableWrap').innerHTML = '<div class="empty-hint">Süzgece uyan kalem yok.</div>'; gid('rptFxDetails').innerHTML = ''; return; }
     var T = rep.total;
-    gid('rptTableWrap').innerHTML = '<div class="rpt-wrap"><table class="data-table" id="rptTable"><thead><tr><th>' + head + '</th><th class="num">Teklif</th><th class="num">Adet</th><th class="num">Tutar (orijinal para birimi)</th><th class="num">Dolar karşılığı</th><th class="num">TL karşılığı</th></tr></thead><tbody>' +
+    gid('rptTableWrap').innerHTML = '<div class="rpt-wrap"><table class="data-table" id="rptTable"><thead><tr><th>' + head + '</th><th class="num">Teklif</th><th class="num">Adet</th><th class="num">Tutar (KDV hariç)</th><th class="num">KDV</th><th class="num">KDV dahil</th><th class="num">Dolar karşılığı</th><th class="num">TL karşılığı</th></tr></thead><tbody>' +
       rep.rows.map(function(r){
-        return '<tr><td>' + escapeHtml(r.label) + '</td><td class="num">' + r.count + '</td><td class="num">' + fmt(r.qty).replace(/,00$/, '') + '</td><td class="num">' + amountsHtml(r.orig) + '</td>' +
+        return '<tr><td>' + escapeHtml(r.label) + '</td><td class="num">' + r.count + '</td><td class="num">' + fmt(r.qty).replace(/,00$/, '') + '</td><td class="num">' + amountsHtml(r.orig) + '</td><td class="num">' + amountsHtml(r.vat) + '</td><td class="num">' + amountsHtml(sumAm(r.orig, r.vat)) + '</td>' +
           '<td class="num">' + convCell('$', r.usd, r.missUsd) + '</td><td class="num">' + convCell('₺', r.tl, r.missTl) + '</td></tr>';
       }).join('') +
-      '</tbody><tfoot><tr><td>Toplam</td><td class="num">' + T.count + '</td><td class="num">' + fmt(T.qty).replace(/,00$/, '') + '</td><td class="num">' + amountsHtml(T.orig) + '</td>' +
+      '</tbody><tfoot><tr><td>Toplam</td><td class="num">' + T.count + '</td><td class="num">' + fmt(T.qty).replace(/,00$/, '') + '</td><td class="num">' + amountsHtml(T.orig) + '</td><td class="num">' + amountsHtml(T.vat) + '</td><td class="num">' + amountsHtml(sumAm(T.orig, T.vat)) + '</td>' +
       '<td class="num">' + convCell('$', T.usd, T.missUsd) + '</td><td class="num">' + convCell('₺', T.tl, T.missTl) + '</td></tr></tfoot></table></div>';
     var used = rep.dates.filter(function(d){ return fx.cache[d]; });
     gid('rptFxDetails').innerHTML = used.length ? '<details class="fx-details"><summary>Kullanılan kurlar (' + used.length + ' tarih)</summary><div class="rpt-wrap"><table class="data-table"><thead><tr><th>Teklif tarihi</th><th>Kur tarihi</th><th class="num">USD/TL</th><th class="num">EUR/TL</th><th>Kaynak</th></tr></thead><tbody>' +
@@ -2585,16 +2587,16 @@
   function csvNum(n){ return n.toFixed(2).replace('.', ','); }
   function reportCsvText(){
     var arr = getArchiveArray(), map = catalogBrandMap(), rep = computeReport(arr, map, hist.rptMode);
-    var lines = [[hist.rptMode === 'brand' ? 'Marka' : 'Ürün', 'Teklif', 'Adet', 'Para Birimi', 'Tutar (orijinal)', 'Tutar (USD karşılığı)', 'Tutar (TL karşılığı)'].map(csvCell).join(';')];
+    var lines = [[hist.rptMode === 'brand' ? 'Marka' : 'Ürün', 'Teklif', 'Adet', 'Para Birimi', 'Tutar (KDV hariç)', 'KDV', 'KDV dahil', 'Tutar (USD karşılığı)', 'Tutar (TL karşılığı)'].map(csvCell).join(';')];
     rep.rows.forEach(function(r){
       Object.keys(r.byCur).forEach(function(c){
         var b = r.byCur[c];
-        lines.push([r.label, r.count, String(r.qty).replace('.', ','), c, csvNum(b.orig), b.missUsd ? '' : csvNum(b.usd), b.missTl ? '' : csvNum(b.tl)].map(csvCell).join(';'));
+        lines.push([r.label, r.count, String(r.qty).replace('.', ','), c, csvNum(b.orig), csvNum(b.vat), csvNum(b.orig + b.vat), b.missUsd ? '' : csvNum(b.usd), b.missTl ? '' : csvNum(b.tl)].map(csvCell).join(';'));
       });
     });
     var T = rep.total;
-    lines.push(['Toplam', T.count, String(T.qty).replace('.', ','), '', '', Object.keys(T.missUsd).length ? '' : csvNum(T.usd), Object.keys(T.missTl).length ? '' : csvNum(T.tl)].map(csvCell).join(';'));
-    Object.keys(T.orig).forEach(function(c){ lines.push(['Toplam (orijinal)', '', '', c, csvNum(T.orig[c]), '', ''].map(csvCell).join(';')); });
+    lines.push(['Toplam', T.count, String(T.qty).replace('.', ','), '', '', '', '', Object.keys(T.missUsd).length ? '' : csvNum(T.usd), Object.keys(T.missTl).length ? '' : csvNum(T.tl)].map(csvCell).join(';'));
+    Object.keys(T.orig).forEach(function(c){ lines.push(['Toplam (orijinal)', '', '', c, csvNum(T.orig[c]), csvNum(T.vat[c] || 0), csvNum(T.orig[c] + (T.vat[c] || 0)), '', ''].map(csvCell).join(';')); });
     lines.push(['Kur', 'TCMB ' + (fx.type === 'buy' ? 'döviz alış' : 'döviz satış') + ', teklif tarihi'].map(csvCell).join(';'));
     return '\ufeff' + lines.join('\r\n');
   }
@@ -2773,6 +2775,7 @@
       persistRecordUpdate(idx, { status: 'reddedildi', statusDate: todayISO(), rejectNote: note.trim() }, (record.offerNo || 'Teklif') + ' → Onaylanmadı sekmesine taşındı.');
     } else if (act === 'invoice') {
       btn.disabled = true; btn.textContent = 'İşaretleniyor…';
+      if (hist.tab === 'onaylandi') hist.tab = 'faturalandi';                                // Onaylandı sekmesindeyken Faturalandı sekmesine geç
       persistRecordUpdate(idx, { status: 'faturalandi', statusDate: todayISO() }, (record.offerNo || 'Teklif') + ' faturalandı → Faturalandı sekmesine taşındı.');
     } else if (act === 'contentEdit') {
       loadQuoteForEdit(record, record._id || idx);
