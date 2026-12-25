@@ -102,6 +102,8 @@
   .field input:focus, .field select:focus, .field textarea:focus{ outline:2px solid var(--amber); outline-offset:1px; border-color:var(--amber); }
   .row2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  .row4{ display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  @media (max-width:640px){ .row4{ grid-template-columns:1fr 1fr; } }
   .prod-search{ position:relative; margin-bottom:12px; }
   .prod-results{ margin-top:4px; max-height:260px; overflow-y:auto; background:var(--paper); border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.12); }
   .prod-res{ display:flex; justify-content:space-between; gap:10px; padding:9px 12px; cursor:pointer; border-bottom:1px solid var(--line-soft); font-size:13px; }
@@ -1668,6 +1670,7 @@
     if (v > 0) { unit = it.discType === 'amount' ? Math.max(0, list - v) : it.discType === 'lineamount' ? (qty > 0 ? Math.max(0, list - v / qty) : list) : list * (1 - Math.min(v, 100) / 100); unit = Math.round(unit * 100) / 100; }
     return { list: list, unit: unit, qty: qty, listLine: qty * list, line: qty * unit, disc: v > 0 && unit < list };
   }
+  function saleOf(d){ return Math.round((d.price || 0) * (1 + (d.marginPercent || 0) / 100) * 100) / 100; }
   function uid(){ itemCount++; return 'it' + itemCount; }
   function addItem(prefill){
     var id = uid();
@@ -1689,10 +1692,11 @@
         '<input class="f-brand" list="brandList" autocomplete="off" data-id="' + id + '" value="' + escapeAttr(data.brand || '') + '" placeholder="Örn. Newland" /></div>' +
       '<div class="field"><label>Açıklama (opsiyonel)</label>' +
         '<input class="f-desc" autocomplete="off" data-id="' + id + '" value="' + escapeAttr(data.desc) + '" placeholder="Örn. Kablosuz, 2D imager, USB dock dahil" /></div>' +
-      '<div class="row3">' +
+      '<div class="row4">' +
         '<div class="field"><label>Adet</label><input class="f-qty" autocomplete="off" data-id="' + id + '" type="number" min="0" step="1" value="' + data.qty + '" /></div>' +
         '<div class="field"><label>Alış Fiyatı</label><input class="f-price" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.01" value="' + data.price + '" /></div>' +
         '<div class="field"><label>% Kâr Marjı <span style="color:var(--muted);font-weight:400;">(PDF\'te görünmez)</span></label><input class="f-margin" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.5" value="' + data.marginPercent + '" /></div>' +
+        '<div class="field"><label>Satış Fiyatı <span style="color:var(--muted);font-weight:400;">(birim, elle yazılabilir)</span></label><input class="f-sale" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.01" value="' + saleOf(data) + '" /></div>' +
       '</div>' +
       '<div class="row2">' +
         '<div class="field"><label>Ürün İndirimi (opsiyonel)</label><select class="f-dtype" data-id="' + id + '"><option value="percent"' + (data.discType === 'amount' || data.discType === 'lineamount' ? '' : ' selected') + '>Yüzde (%)</option><option value="amount"' + (data.discType === 'amount' ? ' selected' : '') + '>Tutar (birim başına)</option><option value="lineamount"' + (data.discType === 'lineamount' ? ' selected' : '') + '>Tutar (satır toplamından)</option></select></div>' +
@@ -1720,9 +1724,14 @@
     else if (t.classList.contains('f-qty')) it.data.qty = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-price')) it.data.price = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-margin')) it.data.marginPercent = parseFloat(t.value) || 0;
+    else if (t.classList.contains('f-sale')) {                                  // satış fiyatı elle yazılınca marj otomatik hesaplanır
+      var sv = parseFloat(t.value);
+      if (it.data.price > 0 && !isNaN(sv) && sv >= 0) { it.data.marginPercent = Math.round((sv / it.data.price - 1) * 100 * 1e6) / 1e6; t.closest('.item-card').querySelector('.f-margin').value = Math.round(it.data.marginPercent * 100) / 100; }
+    }
     else if (t.classList.contains('f-dtype')) it.data.discType = (t.value === 'amount' || t.value === 'lineamount') ? t.value : 'percent';
     else if (t.classList.contains('f-dnote')) it.data.discNote = t.value.trim();
     else if (t.classList.contains('f-dval')) it.data.discValue = parseFloat(t.value) || 0;
+    if (t.classList.contains('f-price') || t.classList.contains('f-margin')) { var sf = t.closest('.item-card').querySelector('.f-sale'); if (sf) sf.value = saleOf(it.data); }
     recalc();
   });
   itemsWrap.addEventListener('click', function(e){ if (e.target.classList.contains('remove-btn')) removeItem(e.target.getAttribute('data-id')); });
