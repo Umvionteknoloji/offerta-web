@@ -1668,7 +1668,7 @@
   function uid(){ itemCount++; return 'it' + itemCount; }
   function addItem(prefill){
     var id = uid();
-    var data = Object.assign({ name:'', brand:'', desc:'', qty:1, price:0, marginPercent:12, discType:'percent', discValue:0 }, prefill || {});
+    var data = Object.assign({ name:'', brand:'', desc:'', qty:1, price:0, marginPercent:12, discType:'percent', discValue:0, discNote:'' }, prefill || {});
     items.push({ id:id, data:data });
     renderItemCard(id, data);
     recalc();
@@ -1695,6 +1695,7 @@
         '<div class="field"><label>Ürün İndirimi (opsiyonel)</label><select class="f-dtype" data-id="' + id + '"><option value="percent"' + (data.discType === 'amount' || data.discType === 'lineamount' ? '' : ' selected') + '>Yüzde (%)</option><option value="amount"' + (data.discType === 'amount' ? ' selected' : '') + '>Tutar (birim başına)</option><option value="lineamount"' + (data.discType === 'lineamount' ? ' selected' : '') + '>Tutar (satır toplamından)</option></select></div>' +
         '<div class="field"><label>İndirim Değeri</label><input class="f-dval" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.01" value="' + (data.discValue || '') + '" placeholder="boş = indirim yok" /></div>' +
       '</div>' +
+      '<div class="field"><label>İndirim Açıklaması (opsiyonel — teklifte ürünün altında görünür)</label><input class="f-dnote" maxlength="80" autocomplete="off" data-id="' + id + '" value="' + escapeAttr(data.discNote || '') + '" placeholder="Örn. Karaca\'ya özel, Kampanya fiyatı" /></div>' +
       '<div class="item-line-total">Satır Toplamı: <b class="lt-' + id + '">0,00</b></div>';
     itemsWrap.appendChild(card);
   }
@@ -1717,6 +1718,7 @@
     else if (t.classList.contains('f-price')) it.data.price = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-margin')) it.data.marginPercent = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-dtype')) it.data.discType = (t.value === 'amount' || t.value === 'lineamount') ? t.value : 'percent';
+    else if (t.classList.contains('f-dnote')) it.data.discNote = t.value.trim();
     else if (t.classList.contains('f-dval')) it.data.discValue = parseFloat(t.value) || 0;
     recalc();
   });
@@ -2210,7 +2212,7 @@
       var lc = lineCalc(it), lineTotal = lc.line;
       subtotal += lc.listLine; itemDisc += lc.listLine - lc.line;
       var unitCell = lc.disc
-        ? '<s style="color:#8A8F9C;font-size:11px;">' + sym + ' ' + fmt(lc.list) + '</s><br/><b>' + sym + ' ' + fmt(lc.unit) + '</b><div style="font-size:10.5px;color:#B4552D;">' + (it.discType === 'amount' || it.discType === 'lineamount' ? '− ' + sym + ' ' + fmt(lc.list - lc.unit) : '%' + fmt(Math.min(parseFloat(it.discValue) || 0, 100)).replace(/,00$/, '').replace(/(,\d)0$/, '$1') + ' indirim') + '</div>'
+        ? '<s style="color:#8A8F9C;font-size:11px;">' + sym + ' ' + fmt(lc.list) + '</s><br/><b>' + sym + ' ' + fmt(lc.unit) + '</b><div style="font-size:10.5px;color:#B4552D;">' + (it.discType === 'amount' || it.discType === 'lineamount' ? '− ' + sym + ' ' + fmt(lc.list - lc.unit) : '%' + fmt(Math.min(parseFloat(it.discValue) || 0, 100)).replace(/,00$/, '').replace(/(,\d)0$/, '$1') + ' indirim') + (it.discNote ? ' — ' + escapeHtml(it.discNote) : '') + '</div>'
         : sym + ' ' + fmt(lc.list);
       rows += '<tr><td class="num">' + (i+1) + '</td>' +
         '<td><div class="prod-name">' + (escapeHtml(it.name) || '—') + '</div>' +
