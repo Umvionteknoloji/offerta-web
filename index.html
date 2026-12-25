@@ -504,6 +504,9 @@
       <div id="prodImportPreview"></div>
 
       <h2 style="margin-top:34px;">Kayıtlı Ürünler <span id="prodListCount" style="color:var(--muted); font-weight:500;"></span></h2>
+      <div class="field" id="prodListSearchWrap" style="margin-bottom:10px;">
+        <input id="prodListSearch" type="search" autocomplete="off" placeholder="Kayıtlı ürünlerde ara: ID, marka, ürün, açıklama, tedarikçi, kişi…" />
+      </div>
       <div id="productsListWrap">
         <div class="empty-hint" id="productsEmpty">Henüz ürün eklenmedi.</div>
         <table class="data-table" id="productsTable" style="display:none;">
@@ -1955,7 +1958,14 @@
     var emptyEl = document.getElementById('productsEmpty');
     var tableEl = document.getElementById('productsTable');
     var tbodyEl = document.getElementById('productsTbody');
-    document.getElementById('prodListCount').textContent = list.length ? '(' + list.length + ')' : '';
+    var total = list.length, qs = foldTr(document.getElementById('prodListSearch').value).trim().split(/\s+/).filter(Boolean);
+    if (qs.length) list = list.filter(function(p){
+      var hay = foldTr([p.no, p.brand, p.name, p.desc, p.supplier, p.contactPerson, p.contactInfo, p.supplierNote].join(' '));
+      return qs.every(function(w){ return hay.indexOf(w) >= 0; });
+    });
+    document.getElementById('prodListSearchWrap').style.display = total ? '' : 'none';
+    document.getElementById('prodListCount').textContent = total ? '(' + (qs.length ? list.length + ' / ' : '') + total + ')' : '';
+    emptyEl.textContent = total ? 'Aramaya uyan ürün bulunamadı.' : 'Henüz ürün eklenmedi.';
     if (!list.length) { emptyEl.style.display = ''; tableEl.style.display = 'none'; return; }
     emptyEl.style.display = 'none'; tableEl.style.display = '';
     tbodyEl.innerHTML = list.map(function(p){
@@ -1969,6 +1979,7 @@
         '</td></tr>' + (openHist[p._id] ? histRows(p) : '');
     }).join('');
   }
+  document.getElementById('prodListSearch').addEventListener('input', renderProductsTable);
   document.getElementById('productsTbody').addEventListener('click', function(e){
     var btn = e.target.closest('button');
     if (!btn) return;
