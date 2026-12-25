@@ -1659,10 +1659,16 @@
   document.getElementById('offerDate').value = todayISO();
 
   // ================= Ürün kalemleri (teklif içinde) =================
+  // Kalem hesabı: liste birim fiyatı (alış + marj), ürün bazlı indirim (yüzde ya da birim başına tutar), indirimli birim fiyat
+  function lineCalc(it){
+    var list = (it.price || 0) * (1 + (it.marginPercent || 0) / 100), v = Math.max(0, parseFloat(it.discValue) || 0), unit = list, qty = it.qty || 0;
+    if (v > 0) { unit = it.discType === 'amount' ? Math.max(0, list - v) : it.discType === 'lineamount' ? (qty > 0 ? Math.max(0, list - v / qty) : list) : list * (1 - Math.min(v, 100) / 100); unit = Math.round(unit * 100) / 100; }
+    return { list: list, unit: unit, qty: qty, listLine: qty * list, line: qty * unit, disc: v > 0 && unit < list };
+  }
   function uid(){ itemCount++; return 'it' + itemCount; }
   function addItem(prefill){
     var id = uid();
-    var data = Object.assign({ name:'', brand:'', desc:'', qty:1, price:0, marginPercent:12 }, prefill || {});
+    var data = Object.assign({ name:'', brand:'', desc:'', qty:1, price:0, marginPercent:12, discType:'percent', discValue:0 }, prefill || {});
     items.push({ id:id, data:data });
     renderItemCard(id, data);
     recalc();
@@ -1685,6 +1691,10 @@
         '<div class="field"><label>Alış Fiyatı</label><input class="f-price" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.01" value="' + data.price + '" /></div>' +
         '<div class="field"><label>% Kâr Marjı <span style="color:var(--muted);font-weight:400;">(PDF\'te görünmez)</span></label><input class="f-margin" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.5" value="' + data.marginPercent + '" /></div>' +
       '</div>' +
+      '<div class="row2">' +
+        '<div class="field"><label>Ürün İndirimi (opsiyonel)</label><select class="f-dtype" data-id="' + id + '"><option value="percent"' + (data.discType === 'amount' || data.discType === 'lineamount' ? '' : ' selected') + '>Yüzde (%)</option><option value="amount"' + (data.discType === 'amount' ? ' selected' : '') + '>Tutar (birim başına)</option><option value="lineamount"' + (data.discType === 'lineamount' ? ' selected' : '') + '>Tutar (satır toplamından)</option></select></div>' +
+        '<div class="field"><label>İndirim Değeri</label><input class="f-dval" autocomplete="off" data-id="' + id + '" type="number" min="0" step="0.01" value="' + (data.discValue || '') + '" placeholder="boş = indirim yok" /></div>' +
+      '</div>' +
       '<div class="item-line-total">Satır Toplamı: <b class="lt-' + id + '">0,00</b></div>';
     itemsWrap.appendChild(card);
   }
@@ -1706,6 +1716,8 @@
     else if (t.classList.contains('f-qty')) it.data.qty = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-price')) it.data.price = parseFloat(t.value) || 0;
     else if (t.classList.contains('f-margin')) it.data.marginPercent = parseFloat(t.value) || 0;
+    else if (t.classList.contains('f-dtype')) it.data.discType = (t.value === 'amount' || t.value === 'lineamount') ? t.value : 'percent';
+    else if (t.classList.contains('f-dval')) it.data.discValue = parseFloat(t.value) || 0;
     recalc();
   });
   itemsWrap.addEventListener('click', function(e){ if (e.target.classList.contains('remove-btn')) removeItem(e.target.getAttribute('data-id')); });
@@ -2193,24 +2205,28 @@
   // ================= Teklif sayfası oluşturma (saf fonksiyon) =================
   function buildSheetHTML(state){
     var sym = CUR_SYMBOL[state.currency] || '';
-    var subtotal = 0, rows = '';
+    var subtotal = 0, itemDisc = 0, rows = '';
     (state.items || []).forEach(function(it, i){
-      var effectiveUnitPrice = (it.price || 0) * (1 + (it.marginPercent || 0) / 100);
-      var lineTotal = (it.qty || 0) * effectiveUnitPrice;
-      subtotal += lineTotal;
+      var lc = lineCalc(it), lineTotal = lc.line;
+      subtotal += lc.listLine; itemDisc += lc.listLine - lc.line;
+      var unitCell = lc.disc
+        ? '<s style="color:#8A8F9C;font-size:11px;">' + sym + ' ' + fmt(lc.list) + '</s><br/><b>' + sym + ' ' + fmt(lc.unit) + '</b><div style="font-size:10.5px;color:#B4552D;">' + (it.discType === 'amount' || it.discType === 'lineamount' ? '− ' + sym + ' ' + fmt(lc.list - lc.unit) : '%' + fmt(Math.min(parseFloat(it.discValue) || 0, 100)).replace(/,00$/, '').replace(/(,\d)0$/, '$1') + ' indirim') + '</div>'
+        : sym + ' ' + fmt(lc.list);
       rows += '<tr><td class="num">' + (i+1) + '</td>' +
         '<td><div class="prod-name">' + (escapeHtml(it.name) || '—') + '</div>' +
         (it.desc ? '<div class="prod-desc">' + escapeHtml(it.desc) + '</div>' : '') + '</td>' +
         '<td class="num">' + fmt(it.qty || 0).replace(/,00$/, '') + '</td>' +
-        '<td class="num">' + sym + ' ' + fmt(effectiveUnitPrice) + '</td>' +
+        '<td class="num">' + unitCell + '</td>' +
         '<td class="num"><b>' + sym + ' ' + fmt(lineTotal) + '</b></td></tr>';
     });
     // Özel indirim: KDV hariç liste toplamı üzerinden yüzde ya da tutar; KDV indirimli tutar üzerinden hesaplanır
     var discType = state.discountType === 'amount' ? 'amount' : 'percent';
     var discVal = Math.max(0, parseFloat(state.discountValue) || 0);
-    var discountAmount = discType === 'percent' ? subtotal * Math.min(discVal, 100) / 100 : Math.min(discVal, subtotal);
+    itemDisc = Math.round(itemDisc * 100) / 100;
+    var base = subtotal - itemDisc;                                                           // ürün indirimlerinden sonraki toplam; özel indirim bunun üzerinden uygulanır
+    var discountAmount = discType === 'percent' ? base * Math.min(discVal, 100) / 100 : Math.min(discVal, base);
     discountAmount = Math.round(discountAmount * 100) / 100;
-    var netTotal = subtotal - discountAmount;
+    var netTotal = base - discountAmount;
     var vatRate = state.vatRate || 0;
     var vatAmount = netTotal * vatRate / 100;
     var grandTotal = netTotal + vatAmount;
@@ -2234,17 +2250,18 @@
       '<table class="sh-table"><thead><tr><th class="num">#</th><th>Ürün</th><th class="num">Adet</th><th class="num">Birim Fiyat</th><th class="num">Toplam</th></tr></thead>' +
         '<tbody>' + tableBody + '</tbody></table>' +
       '<div class="sh-totals"><div class="sh-totals-box">' +
-        '<div class="sh-totals-row"><span>' + (discountAmount > 0 ? 'Ara Toplam (Liste Fiyatı)' : 'Ara Toplam') + '</span><span class="amt">' + sym + ' ' + fmt(subtotal) + '</span></div>' +
+        '<div class="sh-totals-row"><span>' + ((discountAmount > 0 || itemDisc > 0) ? 'Ara Toplam (Liste Fiyatı)' : 'Ara Toplam') + '</span><span class="amt">' + sym + ' ' + fmt(subtotal) + '</span></div>' +
+        (itemDisc > 0 ? '<div class="sh-totals-row disc"><span>Ürün İndirimleri</span><span class="amt">− ' + sym + ' ' + fmt(itemDisc) + '</span></div>' : '') +
         (discountAmount > 0 ?
-          '<div class="sh-totals-row disc"><span>Özel İndirim' + (state.discountNote ? ' — ' + escapeHtml(state.discountNote) : '') + (discType === 'percent' ? ' (%' + fmt(Math.min(discVal, 100)).replace(/,00$/, '').replace(/(,\d)0$/, '$1') + ')' : '') + '</span><span class="amt">− ' + sym + ' ' + fmt(discountAmount) + '</span></div>' +
-          '<div class="sh-totals-row"><span>İndirimli Toplam</span><span class="amt">' + sym + ' ' + fmt(netTotal) + '</span></div>' : '') +
+          '<div class="sh-totals-row disc"><span>Özel İndirim' + (state.discountNote ? ' — ' + escapeHtml(state.discountNote) : '') + (discType === 'percent' ? ' (%' + fmt(Math.min(discVal, 100)).replace(/,00$/, '').replace(/(,\d)0$/, '$1') + ')' : '') + '</span><span class="amt">− ' + sym + ' ' + fmt(discountAmount) + '</span></div>' : '') +
+        ((discountAmount > 0 || itemDisc > 0) ? '<div class="sh-totals-row"><span>İndirimli Toplam</span><span class="amt">' + sym + ' ' + fmt(netTotal) + '</span></div>' : '') +
         '<div class="sh-totals-row"><span>KDV (%' + fmt(vatRate).replace(/,00$/,'') + ')</span><span class="amt">' + sym + ' ' + fmt(vatAmount) + '</span></div>' +
         '<div class="sh-totals-row grand"><span>Genel Toplam</span><span class="amt">' + sym + ' ' + fmt(grandTotal) + '</span></div></div></div>' +
       (state.terms || state.notes ? '<div class="sh-notes">' +
           (state.terms ? '<div class="sh-notes-label">ÖDEME / TESLİMAT</div>' + escapeHtml(state.terms) : '') +
           (state.notes ? (state.terms ? '<br/><br/>' : '') + '<div class="sh-notes-label">NOTLAR</div>' + escapeHtml(state.notes) : '') + '</div>' : '') +
       '<div class="sh-footer"><span>' + escapeHtml(state.companyName) + '</span><span>Bu teklif ' + escapeHtml(String(state.validity)) + ' gün geçerlidir.</span></div>';
-    return { html: html, totals: { subtotal: subtotal, discountAmount: discountAmount, netTotal: netTotal, vatAmount: vatAmount, grandTotal: grandTotal, sym: sym } };
+    return { html: html, totals: { subtotal: subtotal, itemDiscount: itemDisc, base: base, discountAmount: discountAmount, netTotal: netTotal, vatAmount: vatAmount, grandTotal: grandTotal, sym: sym } };
   }
 
   function readFormState(){
@@ -2283,7 +2300,7 @@
     var base = 'Ürünleri liste fiyatıyla girin; indirim, KDV hariç toplamdan düşülür ve KDV indirimli tutar üzerinden hesaplanır.';
     var raw = parseFloat(document.getElementById('discountValue').value) || 0;
     if (built.totals.discountAmount > 0) {
-      var capped = (isPct && raw > 100) || (!isPct && raw > built.totals.subtotal);
+      var capped = (isPct && raw > 100) || (!isPct && raw > built.totals.base);
       hint.textContent = 'İndirim: − ' + sym + ' ' + fmt(built.totals.discountAmount) + ' · İndirimli toplam (KDV hariç): ' + sym + ' ' + fmt(built.totals.netTotal) + (capped ? ' (indirim toplamı aşamaz; sınırlandı)' : '');
     } else hint.textContent = base;
   }
@@ -2293,8 +2310,7 @@
     document.getElementById('sheet').innerHTML = built.html;
     updateDiscountUi(state, built);
     items.forEach(function(it){
-      var effectiveUnitPrice = (it.data.price || 0) * (1 + (it.data.marginPercent || 0) / 100);
-      var lineTotal = (it.data.qty || 0) * effectiveUnitPrice;
+      var lineTotal = lineCalc(it.data).line;
       var el = document.querySelector('.lt-' + it.id);
       if (el) el.textContent = built.totals.sym + ' ' + fmt(lineTotal);
     });
@@ -2520,7 +2536,7 @@
     arr.forEach(function(r, qi){
       if (!matchQuote(r, map, false)) return;
       var cur = r.currency || 'TL', rt = fxFor(r.date);
-      var lines = (r.items || []).map(function(it){ return { it: it, line: (it.qty || 0) * (it.price || 0) * (1 + (it.marginPercent || 0) / 100) }; });
+      var lines = (r.items || []).map(function(it){ return { it: it, line: lineCalc(it).line }; });
       var sub = lines.reduce(function(a, x){ return a + x.line; }, 0);
       var ratio = sub > 0 ? Math.min(1, (r.discountAmount || 0) / sub) : 0;     // özel indirim kalemlere oranla dağıtılır
       lines.forEach(function(x){
@@ -2961,7 +2977,7 @@
     var rawDisc = parseFloat(document.getElementById('discountValue').value);
     if (document.getElementById('discountValue').value !== '' && (isNaN(rawDisc) || rawDisc < 0)) { statusMsg.textContent = 'İndirim değeri 0 veya daha büyük bir sayı olmalı.'; statusMsg.className = 'status-msg err'; return; }
     if (state.discountType === 'percent' && rawDisc > 100) { statusMsg.textContent = 'İndirim oranı en fazla %100 olabilir.'; statusMsg.className = 'status-msg err'; return; }
-    if (state.discountType === 'amount' && rawDisc > buildSheetHTML(state).totals.subtotal) { statusMsg.textContent = 'İndirim tutarı ara toplamı aşamaz.'; statusMsg.className = 'status-msg err'; return; }
+    if (state.discountType === 'amount' && rawDisc > buildSheetHTML(state).totals.base) { statusMsg.textContent = 'İndirim tutarı ara toplamı aşamaz.'; statusMsg.className = 'status-msg err'; return; }
 
     if (editingQuoteRef) {
       createBtn.disabled = true;
