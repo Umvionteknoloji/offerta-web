@@ -762,6 +762,14 @@
               <button class="view-btn" id="rptCsvBtn" type="button">CSV indir</button>
             </div>
             <div class="hint" style="margin-bottom:6px;">Tutar = kalemlerin KDV hariç, özel indirim payı düşülmüş toplamı. Marka/ürün süzgeci seçiliyse yalnızca eşleşen kalemler sayılır. Dolar ve TL karşılıkları, her teklifin <b>tarihindeki</b> TCMB kuruyla hesaplanır.</div>
+            <div class="field" style="margin:4px 0 10px;"><label>Rapora dahil edilecek durumlar <span style="font-weight:400;">(birden fazla seçilebilir; yukarıdaki Durum süzgeciyle aynıdır)</span></label>
+              <div class="chips" id="rptStatusChips">
+                <button type="button" class="chip chip-all active" data-st="all">Tümü</button>
+                <button type="button" class="chip" data-st="pending">Onay Bekliyor</button>
+                <button type="button" class="chip" data-st="onaylandi">Onaylandı</button>
+                <button type="button" class="chip" data-st="faturalandi">Faturalandı</button>
+                <button type="button" class="chip" data-st="reddedildi">Onaylanmadı</button>
+              </div></div>
             <div class="hint" id="rptFxNote" style="margin-bottom:8px;"></div>
             <div id="rptTableWrap"></div>
             <div id="rptFxDetails"></div>
@@ -2597,7 +2605,7 @@
   }
 
   function renderStatusChips(){
-    gid('fltStatusChips').querySelectorAll('.chip').forEach(function(b){
+    document.querySelectorAll('#fltStatusChips .chip, #rptStatusChips .chip').forEach(function(b){
       var st = b.getAttribute('data-st');
       var on = st === 'all' ? !hist.statuses.length : hist.statuses.indexOf(st) > -1;
       b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -2607,7 +2615,7 @@
     var b = e.target.closest('button[data-tab]'); if (!b) return;
     hist.tab = b.getAttribute('data-tab'); renderBoard(getArchiveArray(), catalogBrandMap());
   });
-  gid('fltStatusChips').addEventListener('click', function(e){
+  function onStatusChipClick(e){
     var b = e.target.closest('button[data-st]'); if (!b) return;
     var st = b.getAttribute('data-st');
     if (st === 'all') hist.statuses = [];
@@ -2617,7 +2625,9 @@
       if (hist.statuses.length === BOARD_ORDER.length) hist.statuses = [];      // hepsi seçilince "Tümü" ile aynı
     }
     renderStatusChips(); renderHistoryView();
-  });
+  }
+  gid('fltStatusChips').addEventListener('click', onStatusChipClick);
+  gid('rptStatusChips').addEventListener('click', onStatusChipClick);
   function renderFilterOptions(arr){
     var map = catalogBrandMap(), brands = {}, prods = {};
     arr.forEach(function(r){ (r.items || []).forEach(function(it){ brands[brandOfItem(it, map) || NO_BRAND] = 1; prods[productOfItem(it)] = 1; }); });
