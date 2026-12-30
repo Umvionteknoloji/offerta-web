@@ -202,6 +202,35 @@
   .sh-notes{ margin-top:30px; font-size:11px; color:#3A4A6B; line-height:1.7; white-space:pre-wrap; }
   .sh-notes-label{ font-size:10px; color:#6B7383; font-weight:700; margin-bottom:5px; }
   .sh-footer{ margin-top:34px; padding-top:14px; border-top:1px solid #D9DCE1; display:flex; justify-content:space-between; font-size:10px; color:#8891A0; }
+  /* SLA / hizmet teklifi düzeni */
+  .sla-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; padding-bottom:14px; border-bottom:2px solid #14213D; }
+  .sla-head .sla-form-name{ font-size:12px; font-weight:700; letter-spacing:1.4px; color:#3A4A6B; border-left:1px solid #D9DCE1; padding-left:16px; margin-left:16px; }
+  .sla-title{ font-size:17px; font-weight:800; color:#14213D; margin:0 0 14px; }
+  table.sla-meta{ width:100%; border-collapse:collapse; margin-bottom:20px; }
+  table.sla-meta td{ border:1px solid #D9DCE1; padding:7px 10px; font-size:11.5px; color:#14213D; }
+  table.sla-meta td.k{ background:#F3F5F8; font-weight:700; width:15%; }
+  .sla-h{ font-size:13.5px; font-weight:700; color:#14213D; margin:22px 0 8px; padding-bottom:5px; border-bottom:1px solid #D9DCE1; }
+  .sla-intro{ font-size:11.5px; color:#3A4A6B; line-height:1.6; margin-bottom:10px; white-space:pre-wrap; }
+  table.sla-table{ width:100%; border-collapse:collapse; }
+  table.sla-table thead th{ background:#14213D; color:#fff; font-size:10.5px; font-weight:700; padding:9px 8px; text-align:left; }
+  table.sla-table thead th.r{ text-align:right; }
+  table.sla-table td{ border:1px solid #D9DCE1; padding:9px 8px; font-size:11.5px; vertical-align:top; color:#14213D; }
+  table.sla-table td .sn{ font-weight:700; }
+  table.sla-table td .sd{ font-size:11px; color:#3A4A6B; margin-top:3px; line-height:1.55; white-space:pre-wrap; }
+  table.sla-table td .sq{ font-size:10.5px; color:#6B7383; margin-top:2px; }
+  table.sla-table td.r{ text-align:right; font-weight:700; white-space:nowrap; font-family:'IBM Plex Mono', var(--mono-fallback); }
+  table.sla-table tr.tot td{ background:#F3F5F8; font-weight:700; }
+  ul.sla-cond{ margin:0; padding-left:18px; font-size:11px; color:#3A4A6B; line-height:1.65; }
+  ul.sla-cond li{ margin-bottom:5px; }
+  ul.sla-cond b, .sla-intro b, table.sla-table td .sd b{ color:#14213D; }
+  .sla-sign{ display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid #D9DCE1; }
+  .sla-sign > div{ padding:12px 14px; font-size:11px; color:#3A4A6B; min-height:96px; }
+  .sla-sign > div + div{ border-left:1px solid #D9DCE1; }
+  .sla-sign .st{ font-weight:700; color:#14213D; margin-bottom:26px; }
+  .sla-sign .sd2{ margin-top:14px; color:#8891A0; }
+  .sla-footer{ margin-top:26px; padding-top:10px; border-top:1px solid #D9DCE1; display:flex; justify-content:space-between; font-size:10px; color:#8891A0; }
+  .qtype-tag{ display:inline-block; font-size:10px; font-weight:700; color:#fff; background:#14213D; border-radius:4px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
+  .sla-item-card{ border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
   .sh-empty-hint{ font-size:12px; color:#8891A0; padding:14px 0; text-align:center; }
 
   /* ---- modals ---- */
@@ -535,6 +564,8 @@
         <div class="field"><label for="companyTax">Vergi Dairesi / No</label><input id="companyTax" autocomplete="off" readonly /></div>
 
         <h2>Teklif Bilgileri</h2>
+        <div class="field"><label for="quoteType">Teklif Türü</label>
+          <select id="quoteType"><option value="std">Ürün Teklifi (standart)</option><option value="sla">SLA / Hizmet Teklifi</option></select></div>
         <div class="row2">
           <div class="field"><label for="offerNo">Teklif No <span style="font-weight:400;">(otomatik)</span></label><input id="offerNo" autocomplete="off" value="" /></div>
           <div class="field"><label for="offerDate">Tarih</label><input id="offerDate" type="date" autocomplete="off" /></div>
@@ -569,6 +600,7 @@
         <div class="field"><label for="custEmail">E-posta</label><input id="custEmail" autocomplete="off" placeholder="ornek@firma.com" /></div>
         <div style="margin-bottom:12px;"><button class="picker-btn" id="goToCustomersBtn" type="button" style="width:100%;">+ Müşteri Girişi menüsüne git</button></div>
 
+        <div id="stdSection">
         <h2>Ürünler</h2>
         <div class="field prod-search">
           <label for="prodSearch">Kayıtlı Üründe Ara</label>
@@ -576,6 +608,7 @@
           <div class="prod-results" id="prodResults" style="display:none;" role="listbox"></div>
         </div>
         <datalist id="brandList"></datalist>
+        <datalist id="slaPeriodList"><option value="Aylık"><option value="Yıllık"><option value="3 Aylık"><option value="Tek Seferlik"></datalist>
         <div id="itemsWrap"></div>
         <button class="add-btn" id="addItemBtn" type="button">+ Boş Ürün Satırı Ekle</button>
         <button class="add-btn" id="goToProductsBtn" type="button" style="margin-top:8px;">+ Ürün Girişi menüsüne git</button>
@@ -591,10 +624,25 @@
           <input id="discountNote" maxlength="120" autocomplete="off" placeholder="Örn. Karaca'ya özel, Yıl sonu indirimi" /></div>
         <div class="hint" id="discountHint" style="margin:-6px 0 12px;">Ürünleri liste fiyatıyla girin; indirim, KDV hariç toplamdan düşülür ve KDV indirimli tutar üzerinden hesaplanır.</div>
 
+        </div>
+
+        <div id="slaSection" style="display:none;">
+          <h2>SLA / Hizmet Teklifi</h2>
+          <div class="field"><label for="slaTitle">Teklif Başlığı</label><input id="slaTitle" autocomplete="off" placeholder="Örn. Teklif 1 — Aylık Bakım, Kampanya Yönetimi ve SLA Hizmeti" /></div>
+          <div class="field"><label for="slaIntro">Giriş Metni <span style="font-weight:400;color:var(--muted);">({musteri} yazarsanız müşteri adıyla değişir; **kalın** yazılabilir)</span></label><textarea id="slaIntro" autocomplete="off"></textarea></div>
+          <div class="section-label">Hizmet Kalemleri</div>
+          <div id="slaItemsWrap"></div>
+          <button class="add-btn" id="addSlaItemBtn" type="button">+ Hizmet Kalemi Ekle</button>
+          <div class="field" style="margin-top:12px;"><label><input type="checkbox" id="slaShowVat" style="width:auto; margin-right:6px;" />Tablonun altında KDV ve genel toplamı da göster (varsayılan: yalnızca KDV hariç fiyat)</label></div>
+          <div class="field"><label for="slaConditions">Genel Koşullar ve Kapsam Notları <span style="font-weight:400;color:var(--muted);">(her satır bir madde; "Başlık: metin" yazarsanız başlık kalın olur; {gun} = geçerlilik günü, {musteri} = müşteri adı)</span></label><textarea id="slaConditions" autocomplete="off" style="min-height:190px;"></textarea></div>
+        </div>
+
         <h2>Vergi ve Notlar</h2>
         <div class="field"><label for="vatRate">KDV Oranı (%)</label><input id="vatRate" type="number" autocomplete="off" value="20" min="0" step="0.5" /></div>
+        <div id="stdTerms">
         <div class="field"><label for="terms">Ödeme / Teslimat Koşulları</label><textarea id="terms" autocomplete="off"></textarea></div>
         <div class="field"><label for="notes">Ek Notlar (opsiyonel)</label><textarea id="notes" autocomplete="off" placeholder="Örn. Garanti süresi, kurulum, IBAN vb."></textarea></div>
+        </div>
 
         <div class="generate-wrap">
           <button class="generate-btn" id="createBtn" type="button">Teklifi Oluştur</button>
@@ -1663,6 +1711,102 @@
   document.getElementById('offerNo').addEventListener('input', function(){ offerNoUserEdited = true; });
   document.getElementById('offerDate').value = todayISO();
 
+  // ================= SLA / Hizmet teklifi =================
+  var SLA_DEF_INTRO = 'İşbu teklif, {musteri} bünyesindeki hizmetlerin kapsamını ve ücretlendirmesini içerir.';
+  var SLA_DEF_COND = [
+    'SLA Çağrı Sınırı: Aylık bakım paketine dahil olan çağrı adedi **150 adet** ile sınırlıdır. Aşım durumunda ek çağrılar tarafların mutabakatıyla ayrıca faturalandırılır.',
+    'Kapsam: Çağrıların yanıtlanması, merkez veritabanı kontrolleri, kampanyaların kurulması ve mağazalara deploy edilmesi hizmete dahildir.',
+    'Envanter Değişikliği: Teklif mevcut mağaza ve kasa envanteri baz alınarak hazırlanmıştır; yeni mağaza veya kasa açılışlarında aylık bakım bedeli güncellenir.',
+    'Vergi ve Geçerlilik: Tüm fiyatlar KDV hariçtir. İşbu teklif yayım tarihinden itibaren {gun} gün geçerlidir.'
+  ].join('\n');
+  var slaItems = [], slaCount = 0;
+  function isSlaMode(){ return document.getElementById('quoteType').value === 'sla'; }
+  function addSlaItem(pre){
+    var id = 's' + (++slaCount), d = Object.assign({ name:'', desc:'', period:'Aylık', quota:'', price:0 }, pre || {});
+    slaItems.push({ id: id, data: d });
+    var card = document.createElement('div'); card.className = 'sla-item-card'; card.id = 'scard-' + id;
+    card.innerHTML =
+      '<div class="item-head"><span class="item-num">Hizmet ' + slaItems.length + '</span><button class="remove-btn" type="button" data-sid="' + id + '">Kaldır</button></div>' +
+      '<div class="field"><label>Hizmet Kalemi</label><input class="s-name" data-sid="' + id + '" autocomplete="off" value="' + escapeAttr(d.name) + '" placeholder="Örn. Aylık Bakım, Kampanya Yönetimi ve SLA Hizmeti" /></div>' +
+      '<div class="field"><label>Kapsam Açıklaması <span style="font-weight:400;color:var(--muted);">(**kalın** yazılabilir)</span></label><textarea class="s-desc" data-sid="' + id + '" autocomplete="off">' + escapeHtml(d.desc) + '</textarea></div>' +
+      '<div class="row3">' +
+        '<div class="field"><label>Periyot</label><input class="s-period" data-sid="' + id + '" list="slaPeriodList" autocomplete="off" value="' + escapeAttr(d.period) + '" /></div>' +
+        '<div class="field"><label>Kota <span style="font-weight:400;color:var(--muted);">(opsiyonel)</span></label><input class="s-quota" data-sid="' + id + '" autocomplete="off" value="' + escapeAttr(d.quota) + '" placeholder="Örn. Maks. 150 çağrı" /></div>' +
+        '<div class="field"><label>Birim Fiyat (KDV hariç)</label><input class="s-price" data-sid="' + id + '" type="number" min="0" step="0.01" autocomplete="off" value="' + (d.price || '') + '" /></div>' +
+      '</div>';
+    document.getElementById('slaItemsWrap').appendChild(card);
+  }
+  function renumberSla(){ slaItems.forEach(function(it, i){ var c = document.getElementById('scard-' + it.id); if (c) c.querySelector('.item-num').textContent = 'Hizmet ' + (i + 1); }); }
+  function setSlaDefaults(){
+    slaItems = []; document.getElementById('slaItemsWrap').innerHTML = '';
+    document.getElementById('slaTitle').value = ''; document.getElementById('slaIntro').value = SLA_DEF_INTRO;
+    document.getElementById('slaConditions').value = SLA_DEF_COND; document.getElementById('slaShowVat').checked = false;
+    addSlaItem();
+  }
+  function applyQuoteType(){
+    var sla = isSlaMode();
+    document.getElementById('stdSection').style.display = sla ? 'none' : '';
+    document.getElementById('stdTerms').style.display = sla ? 'none' : '';
+    document.getElementById('slaSection').style.display = sla ? '' : 'none';
+  }
+  function slaRich(s){ return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  function slaFill(s, state){ return String(s || '').replace(/\{musteri\}/gi, state.custName || 'müşteri').replace(/\{gun\}/gi, String(state.validity)); }
+  function buildSlaSheet(state){
+    var sym = CUR_SYMBOL[state.currency] || '', sla = state.sla || {}, list = sla.items || [], sub = 0;
+    list.forEach(function(it){ sub += parseFloat(it.price) || 0; });
+    sub = Math.round(sub * 100) / 100;
+    var vatRate = state.vatRate || 0, vatAmount = Math.round(sub * vatRate) / 100, grand = sub + vatAmount;
+    var rows = list.map(function(it, i){
+      return '<tr><td style="width:7%;">' + (i + 1) + '</td><td><div class="sn">' + (escapeHtml(it.name) || '—') + '</div>' + (it.desc ? '<div class="sd">' + slaRich(it.desc) + '</div>' : '') + '</td>' +
+        '<td style="width:17%;">' + escapeHtml(it.period || '') + (it.quota ? '<div class="sq">(' + escapeHtml(it.quota) + ')</div>' : '') + '</td>' +
+        '<td class="r" style="width:20%;">' + fmt(parseFloat(it.price) || 0) + (sym ? ' ' + escapeHtml(state.currency) : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" class="sh-empty-hint">Henüz hizmet kalemi eklenmedi.</td></tr>';
+    var cu = state.currency || '';
+    var tot = '';
+    if (list.length > 1 && !sla.showVat) tot = '<tr class="tot"><td colspan="3" style="text-align:right;">Toplam (KDV Hariç)</td><td class="r">' + fmt(sub) + (cu ? ' ' + cu : '') + '</td></tr>';
+    if (sla.showVat) tot = '<tr class="tot"><td colspan="3" style="text-align:right;">Toplam (KDV Hariç)</td><td class="r">' + fmt(sub) + (cu ? ' ' + cu : '') + '</td></tr>' +
+      '<tr class="tot"><td colspan="3" style="text-align:right;">KDV (%' + fmt(vatRate).replace(/,00$/, '') + ')</td><td class="r">' + fmt(vatAmount) + (cu ? ' ' + cu : '') + '</td></tr>' +
+      '<tr class="tot"><td colspan="3" style="text-align:right;">Genel Toplam (KDV Dahil)</td><td class="r">' + fmt(grand) + (cu ? ' ' + cu : '') + '</td></tr>';
+    var conds = String(slaFill(sla.conditions, state)).split(/\r?\n/).map(function(l){ return l.trim(); }).filter(Boolean).map(function(l){
+      var m = l.match(/^([^:]{1,48}):\s*(.*)$/);
+      return '<li>' + (m ? '<b>' + escapeHtml(m[1]) + ':</b> ' + slaRich(m[2]) : slaRich(l)) + '</li>';
+    }).join('');
+    var kdvTxt = sla.showVat ? 'KDV Dahil' : 'KDV Hariç';
+    var html =
+      '<div class="sla-head"><div style="display:flex;align-items:center;">' + brandHtml(state) + '<div class="sla-form-name">TEKLİF FORMU</div></div>' +
+        '<div class="sh-company-info">' + escapeHtml(state.companyAddr) + '<br/>' + escapeHtml(state.companyPhone) + (state.companyPhone && state.companyEmail ? ' · ' : '') + escapeHtml(state.companyEmail) + '<br/>' + escapeHtml(state.companyTax) + '</div></div>' +
+      '<div class="sla-title">' + (escapeHtml(sla.title) || 'Hizmet Teklifi') + '</div>' +
+      '<table class="sla-meta"><tr><td class="k">Müşteri</td><td>' + (escapeHtml(state.custName) || '—') + '</td><td class="k">Teklif Tarihi</td><td>' + formatDateTR(state.date) + '</td></tr>' +
+        '<tr><td class="k">Teklif Veren</td><td>' + escapeHtml(state.companyName) + '</td><td class="k">Geçerlilik</td><td>' + escapeHtml(String(state.validity)) + ' Gün (' + kdvTxt + (cu ? ' / ' + escapeHtml(cu) : '') + ')</td></tr></table>' +
+      '<div class="sla-h">1. Hizmet Kapsamı ve Ücretlendirme</div>' +
+      (sla.intro ? '<div class="sla-intro">' + slaRich(slaFill(sla.intro, state)) + '</div>' : '') +
+      '<table class="sla-table"><thead><tr><th>No</th><th>Hizmet Kalemi ve Kapsamı</th><th>Periyot / Kota</th><th class="r">Birim Fiyat (KDV Hariç)</th></tr></thead><tbody>' + rows + tot + '</tbody></table>' +
+      (conds ? '<div class="sla-h">2. Genel Koşullar ve Kapsam Notları</div><ul class="sla-cond">' + conds + '</ul>' : '') +
+      '<div class="sla-h">' + (conds ? '3' : '2') + '. Onay</div>' +
+      '<div class="sla-sign"><div><div class="st">Teklif Veren — ' + escapeHtml(state.companyName) + '</div>Ad Soyad / İmza / Kaşe<div class="sd2">Tarih: ____ / ____ / 202__</div></div>' +
+        '<div><div class="st">Onaylayan — ' + (escapeHtml(state.custName) || '…') + '</div>Ad Soyad / İmza / Kaşe<div class="sd2">Tarih: ____ / ____ / 202__</div></div></div>' +
+      '<div class="sla-footer"><span>' + escapeHtml(state.companyName) + ' — ' + (escapeHtml(state.custName) || '') + (state.offerNo && state.offerNo !== '—' ? ' · ' + escapeHtml(state.offerNo) : '') + '</span><span>' + (escapeHtml(sla.title) || '') + '</span></div>';
+    return { html: html, totals: { subtotal: sub, itemDiscount: 0, base: sub, discountAmount: 0, netTotal: sub, vatAmount: vatAmount, grandTotal: grand, sym: sym } };
+  }
+  document.getElementById('addSlaItemBtn').addEventListener('click', function(){ addSlaItem(); recalc(); });
+  document.getElementById('slaItemsWrap').addEventListener('input', function(e){
+    var t = e.target, sid = t.getAttribute('data-sid'); if (!sid) return;
+    var it = slaItems.find(function(x){ return x.id === sid; }); if (!it) return;
+    if (t.classList.contains('s-name')) it.data.name = t.value;
+    else if (t.classList.contains('s-desc')) it.data.desc = t.value;
+    else if (t.classList.contains('s-period')) it.data.period = t.value;
+    else if (t.classList.contains('s-quota')) it.data.quota = t.value;
+    else if (t.classList.contains('s-price')) it.data.price = parseFloat(t.value) || 0;
+    recalc();
+  });
+  document.getElementById('slaItemsWrap').addEventListener('click', function(e){
+    var sid = e.target.getAttribute && e.target.getAttribute('data-sid');
+    if (!sid || !e.target.classList.contains('remove-btn')) return;
+    slaItems = slaItems.filter(function(x){ return x.id !== sid; });
+    var c = document.getElementById('scard-' + sid); if (c) c.remove();
+    renumberSla(); recalc();
+  });
+
   // ================= Ürün kalemleri (teklif içinde) =================
   // Kalem hesabı: liste birim fiyatı (alış + marj), ürün bazlı indirim (yüzde ya da birim başına tutar), indirimli birim fiyat
   function lineCalc(it){
@@ -2226,6 +2370,7 @@
 
   // ================= Teklif sayfası oluşturma (saf fonksiyon) =================
   function buildSheetHTML(state){
+    if (state.quoteType === 'sla') return buildSlaSheet(state);
     var sym = CUR_SYMBOL[state.currency] || '';
     var subtotal = 0, itemDisc = 0, rows = '';
     (state.items || []).forEach(function(it, i){
@@ -2287,7 +2432,7 @@
   }
 
   function readFormState(){
-    return {
+    var st = {
       companyName: document.getElementById('companyName').value || (TENANT.data && TENANT.data.name) || '',
       companyAddr: document.getElementById('companyAddr').value,
       companyPhone: document.getElementById('companyPhone').value,
@@ -2312,6 +2457,14 @@
       notes: document.getElementById('notes').value,
       items: items.map(function(it){ return Object.assign({}, it.data); })
     };
+    if (isSlaMode()) {                                                                     // SLA / hizmet teklifi: kalemler hizmetlerden gelir, indirim ve ürün koşulları yok
+      st.quoteType = 'sla';
+      st.discountValue = 0; st.discountNote = ''; st.terms = ''; st.notes = '';
+      st.sla = { title: document.getElementById('slaTitle').value.trim(), intro: document.getElementById('slaIntro').value, conditions: document.getElementById('slaConditions').value, showVat: document.getElementById('slaShowVat').checked,
+        items: slaItems.map(function(it){ return Object.assign({}, it.data); }) };
+      st.items = slaItems.map(function(it){ return { name: it.data.name, brand: '', desc: it.data.desc, qty: 1, price: parseFloat(it.data.price) || 0, marginPercent: 0 }; });
+    }
+    return st;
   }
 
   // İndirim alanının etiketi ve canlı özet (tutar / indirimli toplam)
@@ -2337,9 +2490,11 @@
       if (el) el.textContent = built.totals.sym + ' ' + fmt(lineTotal);
     });
   }
-  var fieldIds = ['companyName','companyAddr','companyPhone','companyEmail','companyTax','offerNo','offerDate','validity','currency','preparedBy','preparedByPhone','preparedByEmail','custName','custContact','custPhone','custEmail','discountType','discountValue','discountNote','vatRate','terms','notes'];
+  var fieldIds = ['companyName','companyAddr','companyPhone','companyEmail','companyTax','offerNo','offerDate','validity','currency','preparedBy','preparedByPhone','preparedByEmail','custName','custContact','custPhone','custEmail','quoteType','slaTitle','slaIntro','slaConditions','slaShowVat','discountType','discountValue','discountNote','vatRate','terms','notes'];
   fieldIds.forEach(function(id){ var el = document.getElementById(id); el.addEventListener('input', recalc); el.addEventListener('change', recalc); });
 
+  document.getElementById('quoteType').addEventListener('change', function(){ applyQuoteType(); recalc(); });
+  setSlaDefaults(); applyQuoteType();
   recalc();
   renderCustomerPicker(); renderCustomersTable();
   renderProductPicker(); renderProductsTable();
@@ -2499,7 +2654,7 @@
     var disc = (r.discountAmount || 0) > 0 ? '<div><span>Özel indirim' + (r.discountNote ? ' — ' + escapeHtml(r.discountNote) : '') + '</span><span>− ' + escapeHtml(sym) + ' ' + fmt(r.discountAmount) + '</span></div>' : '';
     return '<div class="hq" style="border-left-color:' + STATUS_META[keyOf(r)].color + ';">' +
       '<div class="hq-main">' +
-        '<div><div class="hq-id">' + escapeHtml(r.offerNo || '—') + '</div><div class="hq-cust">' + escapeHtml(r.custName || '—') + '</div>' +
+        '<div><div class="hq-id">' + (r.quoteType === 'sla' ? '<span class="qtype-tag">SLA</span>' : '') + escapeHtml(r.offerNo || '—') + '</div><div class="hq-cust">' + escapeHtml(r.custName || '—') + '</div>' +
           '<div class="hq-meta">' + escapeHtml(formatDateTR(r.date)) + (r.preparedBy ? ' · ' + escapeHtml(r.preparedBy) : '') + '</div></div>' +
         '<div>' + (shown || '<div class="hq-more">Kalem yok</div>') + more + '</div>' +
         '<div class="hq-amt">' + disc + '<div><span>KDV hariç</span><span>' + escapeHtml(sym) + ' ' + fmt(net) + '</span></div>' +
@@ -2844,6 +2999,7 @@
 
   function resetFormForNewOffer(){
     items = []; itemsWrap.innerHTML = '';
+    document.getElementById('quoteType').value = 'std'; setSlaDefaults(); applyQuoteType();
     document.getElementById('custName').value = '';
     document.getElementById('custContact').value = '';
     document.getElementById('custPhone').value = '';
@@ -2887,7 +3043,18 @@
     document.getElementById('notes').value = record.notes || '';
 
     items = []; itemsWrap.innerHTML = '';
-    (record.items || []).forEach(function(it){ addItem(Object.assign({}, it)); });
+    setSlaDefaults();
+    if (record.quoteType === 'sla' && record.sla) {
+      document.getElementById('quoteType').value = 'sla';
+      document.getElementById('slaTitle').value = record.sla.title || ''; document.getElementById('slaIntro').value = record.sla.intro || '';
+      document.getElementById('slaConditions').value = record.sla.conditions || ''; document.getElementById('slaShowVat').checked = !!record.sla.showVat;
+      slaItems = []; document.getElementById('slaItemsWrap').innerHTML = '';
+      (record.sla.items || []).forEach(function(it){ addSlaItem(Object.assign({}, it)); });
+    } else {
+      document.getElementById('quoteType').value = 'std';
+      (record.items || []).forEach(function(it){ addItem(Object.assign({}, it)); });
+    }
+    applyQuoteType();
     recalc();
 
     document.getElementById('createBtn').textContent = 'Teklifi Güncelle';
@@ -2995,9 +3162,10 @@
   createBtn.addEventListener('click', function(){
     var state = readFormState();
     if (!state.currency) { statusMsg.textContent = 'Lütfen teklifin para birimini seçin (TL / USD / EUR).'; statusMsg.className = 'status-msg err'; var cs = document.getElementById('currency'); cs.focus(); try { cs.scrollIntoView({ behavior:'smooth', block:'center' }); } catch (e) {} return; }
-    if (!state.items.length) { statusMsg.textContent = 'En az bir ürün ekleyin.'; statusMsg.className = 'status-msg err'; return; }
-    var rawDisc = parseFloat(document.getElementById('discountValue').value);
-    if (document.getElementById('discountValue').value !== '' && (isNaN(rawDisc) || rawDisc < 0)) { statusMsg.textContent = 'İndirim değeri 0 veya daha büyük bir sayı olmalı.'; statusMsg.className = 'status-msg err'; return; }
+    if (!state.items.length) { statusMsg.textContent = state.quoteType === 'sla' ? 'En az bir hizmet kalemi ekleyin.' : 'En az bir ürün ekleyin.'; statusMsg.className = 'status-msg err'; return; }
+    if (state.quoteType === 'sla' && state.items.some(function(it){ return !String(it.name || '').trim(); })) { statusMsg.textContent = 'Her hizmet kaleminin adını yazın.'; statusMsg.className = 'status-msg err'; return; }
+    var rawDisc = state.quoteType === 'sla' ? 0 : parseFloat(document.getElementById('discountValue').value);
+    if (state.quoteType !== 'sla' && document.getElementById('discountValue').value !== '' && (isNaN(rawDisc) || rawDisc < 0)) { statusMsg.textContent = 'İndirim değeri 0 veya daha büyük bir sayı olmalı.'; statusMsg.className = 'status-msg err'; return; }
     if (state.discountType === 'percent' && rawDisc > 100) { statusMsg.textContent = 'İndirim oranı en fazla %100 olabilir.'; statusMsg.className = 'status-msg err'; return; }
     if (state.discountType === 'amount' && rawDisc > buildSheetHTML(state).totals.base) { statusMsg.textContent = 'İndirim tutarı ara toplamı aşamaz.'; statusMsg.className = 'status-msg err'; return; }
 
