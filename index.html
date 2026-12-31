@@ -13,6 +13,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   :root{
     --ink:#14213D; --ink-soft:#3A4A6B; --amber:#E8871E; --amber-deep:#C46A0C;
@@ -637,6 +638,7 @@
           <div id="slaItemsWrap"></div>
           <button class="add-btn" id="addSlaItemBtn" type="button">+ Hizmet Kalemi Ekle</button>
           <div class="field" style="margin-top:12px;"><label><input type="checkbox" id="slaShowVat" style="width:auto; margin-right:6px;" />Tablonun altında KDV ve genel toplamı da göster (varsayılan: yalnızca KDV hariç fiyat)</label></div>
+          <div class="field" id="ctFormWrap" style="display:none;"><button class="picker-btn" id="ctFromFormBtn" type="button" style="width:100%;">📄 Sözleşme Paketi Hazırla (Hizmet + Gizlilik Sözleşmesi, Word)</button></div>
           <div class="field"><label for="slaConditions">Genel Koşullar ve Kapsam Notları <span style="font-weight:400;color:var(--muted);">(her satır bir madde; "Başlık: metin" yazarsanız başlık kalın olur; {gun} = geçerlilik günü, {musteri} = müşteri adı)</span></label><textarea id="slaConditions" autocomplete="off" style="min-height:190px;"></textarea></div>
         </div>
 
@@ -823,6 +825,30 @@
 </div>
 
 <!-- Şirket ekle / düzenle -->
+<div class="modal-overlay" id="contractModal" style="display:none;">
+  <div class="modal-box modal-box-form">
+    <div class="modal-header">
+      <div class="modal-title">Sözleşme Paketi (Word)</div>
+      <button class="modal-close" id="ctClose" type="button">✕</button>
+    </div>
+    <div class="hint" style="margin-bottom:12px;">SLA teklifindeki firma, hizmet kapsamı, fiyat ve ödeme bilgileri Hizmet Sözleşmesi (Ek-2 dahil) ve Gizlilik Sözleşmesi'ndeki boş alanlara otomatik yazılır. Gerekirse aşağıdan düzeltin.</div>
+    <div class="field"><label for="ctUnvan">Müşteri Unvanı</label><input id="ctUnvan" autocomplete="off" /></div>
+    <div class="field"><label for="ctAdres">Müşteri Adresi</label><input id="ctAdres" autocomplete="off" placeholder="Mahalle, cadde, ilçe / il" /></div>
+    <div class="row2">
+      <div class="field"><label for="ctTarih">Yürürlük / İmza Tarihi</label><input id="ctTarih" type="date" /></div>
+      <div class="field"><label for="ctSure">Asgari Sözleşme Süresi (yıl)</label><input id="ctSure" type="number" min="1" max="10" step="1" value="1" /></div>
+    </div>
+    <div class="section-label">Çağrı Açma Yetkilileri (Ek-1)</div>
+    <div id="ctYetkililer"></div>
+    <div class="status-msg" id="ctStatus"></div>
+    <div class="generate-wrap" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="generate-btn" id="ctBothBtn" type="button">İkisini de İndir</button>
+      <button class="view-btn" id="ctHizmetBtn" type="button">Yalnızca Hizmet Sözleşmesi</button>
+      <button class="view-btn" id="ctGizlilikBtn" type="button">Yalnızca Gizlilik Sözleşmesi</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="companyModal" style="display:none;">
   <div class="modal-box modal-box-form">
     <div class="modal-header">
@@ -1286,7 +1312,7 @@
     gid('validity').value = s.validity || 15;
     gid('currency').value = '';   // bilinçli seçim zorunlu: açılışta hiçbir para birimi seçili gelmez
     gid('terms').value = defaultTerms();
-    gid('payDays').value = 30; gid('bankInfo').value = defaultBank();
+    gid('payDays').value = 30; gid('bankInfo').value = defaultBank(); updateContractUi();
     gid('notes').value = '';                                   // Notlar her yeni teklifte boş başlar
     gid('offerDate').value = todayISO();
     recalc();
@@ -1769,6 +1795,7 @@
     document.getElementById('stdSection').style.display = sla ? 'none' : '';
     document.getElementById('stdTerms').style.display = sla ? 'none' : '';
     document.getElementById('slaSection').style.display = sla ? '' : 'none';
+    updateContractUi();
   }
   function slaRich(s){ return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
   function slaFill(s, state){ return String(s || '').replace(/\{musteri\}/gi, state.custName || 'müşteri').replace(/\{gun\}/gi, String(state.validity)); }
@@ -1827,6 +1854,132 @@
     slaItems = slaItems.filter(function(x){ return x.id !== sid; });
     var c = document.getElementById('scard-' + sid); if (c) c.remove();
     renumberSla(); recalc();
+  });
+
+  // ================= Sözleşme paketi (SLA teklifinden Word çıktısı) =================
+  var CT_NUM = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on'];
+  var CT_FONT = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>';
+  var ctRec = null;
+  function contractEnabled(){ return tenantSettings().contractPack === 'umvion'; }
+  function updateContractUi(){ var w = document.getElementById('ctFormWrap'); if (w) w.style.display = contractEnabled() ? '' : 'none'; }
+  function xmlEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function wRun(text, o){ o = o || {}; return '<w:r><w:rPr>' + CT_FONT + (o.b ? '<w:b/>' : '') + (o.sz ? '<w:sz w:val="' + o.sz + '"/>' : '') + '</w:rPr><w:t xml:space="preserve">' + xmlEsc(text) + '</w:t></w:r>'; }
+  function wRich(text, o){ return String(text || '').split('**').map(function(seg, i){ return seg ? wRun(seg, Object.assign({}, o, { b: (o && o.b) || i % 2 === 1 })) : ''; }).join(''); }
+  function wPara(inner, o){ o = o || {};
+    return '<w:p><w:pPr><w:pStyle w:val="AralkYok"/>' + (o.pageBreak ? '<w:pageBreakBefore/>' : '') + (o.keepNext ? '<w:keepNext/>' : '') + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 80 : o.after) + '"/><w:jc w:val="' + (o.jc || 'both') + '"/></w:pPr>' + inner + '</w:p>'; }
+  function wCell(paras, w, o){ o = o || {};
+    return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (o.span ? '<w:gridSpan w:val="' + o.span + '"/>' : '') + (o.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fill + '"/>' : '') + '</w:tcPr>' + (paras || wPara('')) + '</w:tc>'; }
+  function wRow(cells, o){ return '<w:tr>' + (o && o.h ? '<w:trPr><w:trHeight w:val="' + o.h + '"/></w:trPr>' : '') + cells + '</w:tr>'; }
+  function wTable(rows, widths){
+    return '<w:tbl><w:tblPr><w:tblStyle w:val="TabloKlavuzu"/><w:tblW w:w="' + widths.reduce(function(a, b){ return a + b; }, 0) + '" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' +
+      widths.map(function(x){ return '<w:gridCol w:w="' + x + '"/>'; }).join('') + '</w:tblGrid>' + rows.join('') + '</w:tbl>';
+  }
+  function buildEk2(rec, ct){
+    var sla = rec.sla || {}, list = sla.items || [], cu = rec.currency || '', P = [], i;
+    var sub = 0; list.forEach(function(it){ sub += parseFloat(it.price) || 0; }); sub = Math.round(sub * 100) / 100;
+    var vatRate = rec.vatRate || 0, vatAmt = Math.round(sub * vatRate) / 100;
+    var money = function(n){ return fmt(n) + (cu ? ' ' + cu : ''); };
+    P.push(wPara(wRun('EK-2', { b: true }), { jc: 'center', pageBreak: true, after: 40 }));
+    P.push(wPara(wRun('HİZMET SÖZLEŞMESİ EK PROTOKOLÜ', { b: true }), { jc: 'center', after: 200 }));
+    P.push(wPara(wRun('İşbu Ek Protokol; UMVION ile ' + ct.unvan + ' arasında ' + ct.tarihTR + ' tarihinde yürürlüğe giren Çerçeve Hizmet Sözleşmesi’nin ayrılmaz bir parçası olup, UMVION tarafından sunulacak Hizmet’in kapsamını ve ücretlendirmesini düzenler. İşbu Ek Protokol, ' + (rec.offerNo && rec.offerNo !== '—' ? rec.offerNo + ' numaralı ' : '') + (rec.date ? formatDateTR(rec.date) + ' tarihli ' : '') + 'teklif esas alınarak hazırlanmıştır.'), { after: 160 }));
+    P.push(wPara(wRun('1. HİZMET KAPSAMI VE ÜCRETLENDİRME', { b: true }), { keepNext: true, before: 120 }));
+    if (sla.title) P.push(wPara(wRun(sla.title, { b: true }), { keepNext: true }));
+    if (sla.intro) P.push(wPara(wRich(slaFill(sla.intro, rec))));
+    var W = [700, 4900, 1900, 2129], rows = [];
+    rows.push(wRow([['No', W[0]], ['Hizmet Kalemi ve Kapsamı', W[1]], ['Periyot / Kota', W[2]], ['Birim Fiyat (KDV Hariç)', W[3]]].map(function(c){ return wCell(wPara(wRun(c[0], { b: true }), { jc: 'center', after: 40 }), c[1], { fill: 'D9E2F3' }); }).join('')));
+    list.forEach(function(it, n){
+      var desc = String(it.desc || '').split(/\r?\n/).filter(Boolean).map(function(l){ return wPara(wRich(l, { sz: 20 }), { after: 40 }); }).join('');
+      rows.push(wRow(
+        wCell(wPara(wRun(String(n + 1)), { jc: 'center' }), W[0]) +
+        wCell(wPara(wRun(it.name || '', { b: true }), { after: 40 }) + desc, W[1]) +
+        wCell(wPara(wRun(it.period || ''), { jc: 'center', after: 20 }) + (it.quota ? wPara(wRun('(' + it.quota + ')', { sz: 18 }), { jc: 'center', after: 20 }) : ''), W[2]) +
+        wCell(wPara(wRun(money(parseFloat(it.price) || 0), { b: true }), { jc: 'right' }), W[3])));
+    });
+    var tot = function(label, val){ return wRow(wCell(wPara(wRun(label, { b: true }), { jc: 'right' }), W[0] + W[1] + W[2], { span: 3 }) + wCell(wPara(wRun(val, { b: true }), { jc: 'right' }), W[3])); };
+    if (sla.showVat) { rows.push(tot('Toplam (KDV Hariç)', money(sub))); rows.push(tot('KDV (%' + fmt(vatRate).replace(/,00$/, '') + ')', money(vatAmt))); rows.push(tot('Genel Toplam (KDV Dahil)', money(sub + vatAmt))); }
+    else if (list.length > 1) rows.push(tot('Toplam (KDV Hariç)', money(sub)));
+    P.push(wTable(rows, W));
+    P.push(wPara('', { after: 60 }));
+    P.push(wPara(wRun('2. ÖDEME KOŞULLARI', { b: true }), { keepNext: true, before: 120 }));
+    var pl = payLine(rec); if (pl) P.push(wPara(wRun(pl)));
+    P.push(wPara(wRun('Fiyatlara ' + (sla.showVat ? 'KDV dahil tutarlar ayrıca gösterilmiştir; faturalar KDV ayrıca hesaplanarak düzenlenir.' : 'KDV dahil değildir; KDV ayrıca faturalandırılır.'))));
+    if (rec.bank) { P.push(wPara(wRun('Banka Hesap Bilgileri:', { b: true }), { keepNext: true, after: 40 })); String(rec.bank).split(/\r?\n/).forEach(function(l){ P.push(wPara(l.trim() ? wRun(l) : '', { after: 20, jc: 'left' })); }); }
+    var conds = String(slaFill(sla.conditions, rec)).split(/\r?\n/).map(function(l){ return l.trim(); }).filter(Boolean);
+    var sec = 3;
+    if (conds.length) {
+      P.push(wPara(wRun('3. GENEL KOŞULLAR VE KAPSAM NOTLARI', { b: true }), { keepNext: true, before: 160 }));
+      conds.forEach(function(l, n){ var m = l.match(/^([^:]{1,48}):\s*(.*)$/); P.push(wPara(wRun('3.' + (n + 1) + '  ') + (m ? wRun(m[1] + ': ', { b: true }) + wRich(m[2]) : wRich(l)))); });
+      sec = 4;
+    }
+    P.push(wPara(wRun(sec + '. SÜRE VE YÜRÜRLÜK', { b: true }), { keepNext: true, before: 160 }));
+    P.push(wPara(wRun('Sözleşme Süresi, Çerçeve Hizmet Sözleşmesi’nin 6.1. maddesi uyarınca yürürlük tarihinden itibaren asgari ' + ct.sureYazi + ' (' + ct.sureSayi + ') yıldır. İşbu Ek Protokol ile Çerçeve Hizmet Sözleşmesi hükümleri arasında hizmet içeriğine ilişkin çelişki bulunması halinde, Sözleşme’nin 4.9. maddesi uyarınca işbu Ek Protokol hükümleri geçerlidir.')));
+    var SW = [4814, 4815];
+    P.push(wPara('', { after: 200 }));
+    P.push(wTable([
+      wRow(wCell(wPara(wRun('UMVION', { b: true }), { jc: 'center' }), SW[0]) + wCell(wPara(wRun('MÜŞTERİ — ' + ct.unvan, { b: true }), { jc: 'center' }), SW[1])),
+      wRow(wCell(wPara(wRun('Kaşe & İmza'), { jc: 'center' }), SW[0]) + wCell(wPara(wRun('Kaşe & İmza'), { jc: 'center' }), SW[1]), { h: 1500 })
+    ], SW));
+    return P.join('');
+  }
+  function fillDocx(buf, vals, ek2xml){
+    return JSZip.loadAsync(buf).then(function(zip){
+      return zip.file('word/document.xml').async('string').then(function(xml){
+        if (ek2xml) xml = xml.replace(/<w:p\b(?:(?!<\/w:p>)[\s\S])*?\{\{@EK2\}\}[\s\S]*?<\/w:p>/, function(){ return ek2xml; });
+        else xml = xml.replace(/<w:p\b(?:(?!<\/w:p>)[\s\S])*?\{\{@EK2\}\}[\s\S]*?<\/w:p>/, '');
+        xml = xml.replace(/\{\{([a-z0-9_]+)\}\}/g, function(m, k){ return xmlEsc(vals[k] || ''); });
+        zip.file('word/document.xml', xml);
+        return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      });
+    });
+  }
+  function saveBlobAs(blob, name){ var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+  function readContractForm(){
+    var y = {}, n;
+    for (n = 1; n <= 3; n++) ['ad', 'eposta', 'tel', 'unvan'].forEach(function(k){ y['y' + n + '_' + k] = (document.getElementById('ctY' + n + '_' + k) || {}).value || ''; });
+    var yil = Math.max(1, Math.min(10, parseInt(document.getElementById('ctSure').value, 10) || 1));
+    var iso = document.getElementById('ctTarih').value || todayISO();
+    var vals = Object.assign({ musteri_unvan: document.getElementById('ctUnvan').value.trim(), musteri_adres: document.getElementById('ctAdres').value.trim(),
+      yururluk_tarihi: formatDateTR(iso), imza_tarihi: formatDateTR(iso), sure_yazi: CT_NUM[yil], sure_sayi: String(yil) }, y);
+    return { vals: vals, ct: { unvan: vals.musteri_unvan, tarihTR: vals.yururluk_tarihi, sureYazi: vals.sure_yazi, sureSayi: vals.sure_sayi } };
+  }
+  function buildContract(which){
+    var st = document.getElementById('ctStatus'), f = readContractForm();
+    if (!f.vals.musteri_unvan) { st.textContent = 'Müşteri unvanını yazın.'; st.className = 'status-msg err'; return Promise.resolve(); }
+    if (typeof JSZip === 'undefined') { st.textContent = 'Word kütüphanesi yüklenemedi; internet bağlantısını kontrol edip sayfayı yenileyin.'; st.className = 'status-msg err'; return Promise.resolve(); }
+    st.textContent = 'Hazırlanıyor…'; st.className = 'status-msg';
+    var slug = asciiSlug(f.vals.musteri_unvan), jobs = [];
+    var get = function(n){ return api('GET', '/api/contract-template/' + n).then(function(r){ var bin = atob(r.data), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }); };
+    if (which !== 'gizlilik') jobs.push(get('hizmet').then(function(b){ return fillDocx(b, f.vals, buildEk2(ctRec, f.ct)); }).then(function(bl){ return { blob: bl, name: 'Hizmet_Sozlesmesi_' + slug + '.docx' }; }));
+    if (which !== 'hizmet') jobs.push(get('gizlilik').then(function(b){ return fillDocx(b, f.vals, null); }).then(function(bl){ return { blob: bl, name: 'Gizlilik_Sozlesmesi_' + slug + '.docx' }; }));
+    return Promise.all(jobs).then(function(files){
+      files.forEach(function(x, i){ setTimeout(function(){ saveBlobAs(x.blob, x.name); }, i * 500); });
+      st.textContent = files.length + ' dosya hazırlandı: ' + files.map(function(x){ return x.name; }).join(', '); st.className = 'status-msg ok';
+    }).catch(function(e){ st.textContent = friendlyErr(e); st.className = 'status-msg err'; });
+  }
+  function openContractModal(rec){
+    ctRec = rec;
+    var wrap = document.getElementById('ctYetkililer');
+    if (!wrap.firstChild) {
+      var html = ''; for (var n = 1; n <= 3; n++) html += '<div class="row2" style="margin-bottom:6px;"><div class="field"><label>Yetkili ' + n + ' — Ad Soyad</label><input id="ctY' + n + '_ad" autocomplete="off" /></div><div class="field"><label>Unvan</label><input id="ctY' + n + '_unvan" autocomplete="off" /></div></div>' +
+        '<div class="row2" style="margin-bottom:12px;"><div class="field"><label>E-posta</label><input id="ctY' + n + '_eposta" autocomplete="off" /></div><div class="field"><label>Cep Telefonu</label><input id="ctY' + n + '_tel" autocomplete="off" /></div></div>';
+      wrap.innerHTML = html;
+    }
+    var set = function(id, v){ document.getElementById(id).value = v || ''; };
+    set('ctUnvan', rec.custName); set('ctAdres', rec.custAddress || ''); set('ctTarih', todayISO()); set('ctSure', '1');
+    set('ctY1_ad', rec.custContact); set('ctY1_eposta', rec.custEmail); set('ctY1_tel', rec.custPhone); set('ctY1_unvan', '');
+    ['2', '3'].forEach(function(n){ ['ad', 'eposta', 'tel', 'unvan'].forEach(function(k){ set('ctY' + n + '_' + k, ''); }); });
+    var st = document.getElementById('ctStatus'); st.textContent = ''; st.className = 'status-msg';
+    document.getElementById('contractModal').style.display = 'flex';
+  }
+  document.getElementById('ctClose').addEventListener('click', function(){ document.getElementById('contractModal').style.display = 'none'; });
+  document.getElementById('ctBothBtn').addEventListener('click', function(){ buildContract('both'); });
+  document.getElementById('ctHizmetBtn').addEventListener('click', function(){ buildContract('hizmet'); });
+  document.getElementById('ctGizlilikBtn').addEventListener('click', function(){ buildContract('gizlilik'); });
+  document.getElementById('ctFromFormBtn').addEventListener('click', function(){
+    var s = readFormState(), msg = document.getElementById('statusMsg');
+    if (!s.custName) { msg.textContent = 'Önce müşteri adını yazın.'; msg.className = 'status-msg err'; return; }
+    if (!s.items.length) { msg.textContent = 'En az bir hizmet kalemi ekleyin.'; msg.className = 'status-msg err'; return; }
+    openContractModal(s);
   });
 
   // ================= Ürün kalemleri (teklif içinde) =================
@@ -2609,6 +2762,7 @@
     var approveBtn = open ? '' : '<button class="view-btn" type="button" data-act="approve" data-idx="' + idx + '">Onaylandı</button>';
     var rejectBtn = open ? '' : '<button class="view-btn" type="button" data-act="reject" data-idx="' + idx + '" style="color:#B3261E; border-color:#E8B4AE;">Onaylanmadı</button>';
     var invoiceBtn = (r.status === 'onaylandi') ? '<button class="view-btn" type="button" data-act="invoice" data-idx="' + idx + '">Faturalandı İşaretle</button>' : '';
+    var contractBtn = (r.quoteType === 'sla' && contractEnabled()) ? '<button class="view-btn" type="button" data-act="contract" data-idx="' + idx + '">Sözleşme</button>' : '';
     var contentEditBtn = (!r.status) ? '<button class="view-btn" type="button" data-act="contentEdit" data-idx="' + idx + '">İçeriği Düzenle</button>' : '';
     return '<div class="quote-card">' +
         '<div class="quote-card-top">' +
@@ -2624,7 +2778,7 @@
         '</div>' +
         '<div class="quote-card-actions">' +
           '<button class="view-btn" type="button" data-act="view" data-idx="' + idx + '">Görüntüle</button>' +
-          approveBtn + rejectBtn + invoiceBtn + contentEditBtn +
+          approveBtn + rejectBtn + invoiceBtn + contractBtn + contentEditBtn +
           '<button class="view-btn" type="button" data-act="edit" data-idx="' + idx + '">Durumu Değiştir</button>' +
           '<button class="del-btn" type="button" data-act="delete" data-idx="' + idx + '">Sil</button>' +
         '</div>' +
@@ -2679,6 +2833,7 @@
     var approveBtn = open ? '' : '<button class="view-btn" type="button" data-act="approve" data-idx="' + idx + '">Onaylandı</button>';
     var rejectBtn = open ? '' : '<button class="view-btn" type="button" data-act="reject" data-idx="' + idx + '" style="color:#B3261E; border-color:#E8B4AE;">Onaylanmadı</button>';
     var invoiceBtn = (r.status === 'onaylandi') ? '<button class="view-btn primary" type="button" data-act="invoice" data-idx="' + idx + '">Faturalandı İşaretle</button>' : '';
+    var contractBtn = (r.quoteType === 'sla' && contractEnabled()) ? '<button class="view-btn" type="button" data-act="contract" data-idx="' + idx + '">Sözleşme</button>' : '';
     var contentEditBtn = (!r.status) ? '<button class="view-btn" type="button" data-act="contentEdit" data-idx="' + idx + '">İçeriği Düzenle</button>' : '';
     var its = (r.items || []).slice();
     if (hist.brand || hist.product) its.sort(function(x, y){ return (itemMatches(y, map) ? 1 : 0) - (itemMatches(x, map) ? 1 : 0); });   // süzgece uyan kalemler öne
@@ -2701,7 +2856,7 @@
       '</div>' +
       '<div class="quote-card-actions">' +
         '<button class="view-btn" type="button" data-act="view" data-idx="' + idx + '">Görüntüle</button>' +
-        approveBtn + rejectBtn + invoiceBtn + contentEditBtn +
+        approveBtn + rejectBtn + invoiceBtn + contractBtn + contentEditBtn +
         '<button class="view-btn" type="button" data-act="edit" data-idx="' + idx + '">Durumu Değiştir</button>' +
         '<button class="del-btn" type="button" data-act="delete" data-idx="' + idx + '">Sil</button>' +
       '</div></div>';
@@ -2998,7 +3153,9 @@
     var record = arr[idx];
     if (!record) return;
 
-    if (act === 'view') {
+    if (act === 'contract') {
+      openContractModal(record);
+    } else if (act === 'view') {
       openPreviewModal(record, false);
     } else if (act === 'approve') {
       persistRecordUpdate(idx, { status: 'onaylandi', statusDate: todayISO() }, (record.offerNo || 'Teklif') + ' onaylandı → Onaylandı sekmesine taşındı.');
