@@ -1275,7 +1275,7 @@
     if (!offerNoUserEdited && TENANT.data.nextOfferNo) gid('offerNo').value = TENANT.data.nextOfferNo;   // sunucunun verdiği sıradaki numara
     recalc();
   }
-  function defaultNotes(){ return tenantSettings().notes || ''; }
+  function defaultNotes(){ return ''; }                      // Notlar her yeni teklifte boş başlar
   function defaultTerms(){   // vade artık ayrı alan; eski metindeki sabit vade ve nakliye cümleleri varsayılandan ayıklanır
     return String(tenantSettings().terms || '').replace(/Ödeme, fatura kesim tarihinden itibaren \d+ gün vade ile alınır\.?/gi, '').replace(/Fiyatlara nakliye dahil değildir\.?/gi, '').replace(/[ \t]{2,}/g, ' ').trim();
   }
@@ -1287,7 +1287,7 @@
     gid('currency').value = '';   // bilinçli seçim zorunlu: açılışta hiçbir para birimi seçili gelmez
     gid('terms').value = defaultTerms();
     gid('payDays').value = 30; gid('bankInfo').value = defaultBank();
-    gid('notes').value = defaultNotes();
+    gid('notes').value = '';                                   // Notlar her yeni teklifte boş başlar
     gid('offerDate').value = todayISO();
     recalc();
   }
