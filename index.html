@@ -642,6 +642,10 @@
 
         <h2>Vergi ve Notlar</h2>
         <div class="field"><label for="vatRate">KDV Oranı (%)</label><input id="vatRate" type="number" autocomplete="off" value="20" min="0" step="0.5" /></div>
+        <div class="field"><label for="payDays">Ödeme Vadesi (gün) <span style="font-weight:400;color:var(--muted);">— 0 yazarsanız "Peşin"; en fazla 90; boş bırakırsanız vade cümlesi yazılmaz</span></label>
+          <input id="payDays" type="number" min="0" max="90" step="1" autocomplete="off" value="30" /></div>
+        <div class="field"><label for="bankInfo">Banka / IBAN Bilgileri <span style="font-weight:400;color:var(--muted);">(teklifin altında görünür; varsayılanı Şirket Ayarları'ndan gelir)</span></label>
+          <textarea id="bankInfo" autocomplete="off" style="min-height:110px;"></textarea></div>
         <div id="stdTerms">
         <div class="field"><label for="terms">Ödeme / Teslimat Koşulları</label><textarea id="terms" autocomplete="off"></textarea></div>
         <div class="field"><label for="notes">Ek Notlar (opsiyonel)</label><textarea id="notes" autocomplete="off" placeholder="Örn. Garanti süresi, kurulum, IBAN vb."></textarea></div>
@@ -700,7 +704,8 @@
         </div>
         <div class="field"><label for="stPin">İşlem Şifresi (silme/durum değiştirme)</label><input id="stPin" autocomplete="off" /></div>
       </div>
-      <div class="field"><label for="stTerms">Ödeme / Teslimat Koşulları</label><textarea id="stTerms" autocomplete="off"></textarea></div>
+      <div class="field"><label for="stTerms">Ödeme / Teslimat Koşulları <span style="font-weight:400;color:var(--muted);">(vade günü teklif ekranında ayrıca seçilir; buraya yalnızca ek koşulları yazın)</span></label><textarea id="stTerms" autocomplete="off"></textarea></div>
+      <div class="field"><label for="stBank">Banka / IBAN Bilgileri (tekliflerde varsayılan olarak gelir)</label><textarea id="stBank" autocomplete="off" style="min-height:110px;"></textarea></div>
       <div class="field"><label for="stNotes">Ek Notlar (IBAN vb.)</label><textarea id="stNotes" autocomplete="off"></textarea></div>
       <div class="hint">İşlem şifresi boş bırakılırsa silme ve durum değiştirme işlemlerini yalnızca yöneticiler yapabilir.</div>
 
@@ -865,6 +870,7 @@
       </div>
     </div>
     <div class="field"><label for="cfTerms">Ödeme / Teslimat Koşulları</label><textarea id="cfTerms" autocomplete="off"></textarea></div>
+    <div class="field"><label for="cfBank">Banka / IBAN Bilgileri</label><textarea id="cfBank" autocomplete="off"></textarea></div>
     <div class="field"><label for="cfNotes">Ek Notlar (IBAN vb.)</label><textarea id="cfNotes" autocomplete="off"></textarea></div>
     <div class="field"><label for="cfPin">İşlem Şifresi (silme/durum değiştirme) — opsiyonel</label><input id="cfPin" autocomplete="off" /></div>
 
@@ -1270,13 +1276,17 @@
     recalc();
   }
   function defaultNotes(){ return tenantSettings().notes || ''; }
-  function defaultTerms(){ return tenantSettings().terms || ''; }
+  function defaultTerms(){   // vade artık ayrı alan; eski metindeki sabit vade ve nakliye cümleleri varsayılandan ayıklanır
+    return String(tenantSettings().terms || '').replace(/Ödeme, fatura kesim tarihinden itibaren \d+ gün vade ile alınır\.?/gi, '').replace(/Fiyatlara nakliye dahil değildir\.?/gi, '').replace(/[ \t]{2,}/g, ' ').trim();
+  }
+  function defaultBank(){ return tenantSettings().bank || ''; }
   function applyDefaultsToForm(){
     var s = tenantSettings();
     gid('vatRate').value = (s.vatRate != null && s.vatRate !== '') ? s.vatRate : 20;
     gid('validity').value = s.validity || 15;
     gid('currency').value = '';   // bilinçli seçim zorunlu: açılışta hiçbir para birimi seçili gelmez
     gid('terms').value = defaultTerms();
+    gid('payDays').value = 30; gid('bankInfo').value = defaultBank();
     gid('notes').value = defaultNotes();
     gid('offerDate').value = todayISO();
     recalc();
@@ -1498,7 +1508,7 @@
     gid('cfVat').value = (s.vatRate != null && s.vatRate !== '') ? s.vatRate : 20;
     gid('cfValidity').value = s.validity || 15;
     gid('cfCurrency').value = s.currency || 'TL';
-    gid('cfTerms').value = s.terms || ''; gid('cfNotes').value = s.notes || ''; gid('cfPin').value = s.pin || '';
+    gid('cfTerms').value = s.terms || ''; gid('cfBank').value = s.bank || ''; gid('cfNotes').value = s.notes || ''; gid('cfPin').value = s.pin || '';
     gid('cfStatus').value = (t && t.status) || 'active';
     gid('cfAdminUser').value = ''; gid('cfAdminPass').value = ''; gid('cfAdminName').value = '';
     gid('cfTemplate').value = '';
@@ -1527,7 +1537,7 @@
         if (s.vatRate != null) gid('cfVat').value = s.vatRate;
         if (s.validity) gid('cfValidity').value = s.validity;
         if (s.currency) gid('cfCurrency').value = s.currency;
-        gid('cfTerms').value = s.terms || ''; gid('cfNotes').value = s.notes || ''; gid('cfPin').value = s.pin || '';
+        gid('cfTerms').value = s.terms || ''; gid('cfBank').value = s.bank || ''; gid('cfNotes').value = s.notes || ''; gid('cfPin').value = s.pin || '';
         gid('cfAdminUser').value = a.username || ''; gid('cfAdminName').value = a.displayName || '';
         cfSetLogo(j.logoDataUrl || '');
         cfMsg('Şablon yüklendi. Yönetici şifresini girip kaydedin.', 'ok');
@@ -1543,7 +1553,7 @@
       name: gid('cfName').value.trim(), code: code,
       company: { addr: gid('cfAddr').value.trim(), phone: gid('cfPhone').value.trim(), email: gid('cfEmail').value.trim(), tax: gid('cfTax').value.trim() },
       settings: { offerPrefix: gid('cfPrefix').value.trim().toUpperCase() || code.replace(/[^a-z0-9]/g, '').slice(0, 3).toUpperCase(), vatRate: parseFloat(gid('cfVat').value) || 0,
-                  validity: parseInt(gid('cfValidity').value, 10) || 15, currency: gid('cfCurrency').value, terms: gid('cfTerms').value, notes: gid('cfNotes').value, pin: gid('cfPin').value.trim() },
+                  validity: parseInt(gid('cfValidity').value, 10) || 15, currency: gid('cfCurrency').value, terms: gid('cfTerms').value, bank: gid('cfBank').value, notes: gid('cfNotes').value, pin: gid('cfPin').value.trim() },
       logoDataUrl: cfLogoData
     };
   }
@@ -1680,7 +1690,7 @@
     var d = TENANT.data, c = d.company || {}, s = d.settings || {};
     gid('stName').value = d.name || ''; gid('stAddr').value = c.addr || ''; gid('stPhone').value = c.phone || ''; gid('stEmail').value = c.email || ''; gid('stTax').value = c.tax || '';
     gid('stPrefix').value = s.offerPrefix || ''; gid('stVat').value = (s.vatRate != null && s.vatRate !== '') ? s.vatRate : 20; gid('stValidity').value = s.validity || 15;
-    gid('stCurrency').value = s.currency || 'TL'; gid('stPin').value = s.pin || ''; gid('stTerms').value = s.terms || ''; gid('stNotes').value = s.notes || '';
+    gid('stCurrency').value = s.currency || 'TL'; gid('stPin').value = s.pin || ''; gid('stTerms').value = s.terms || ''; gid('stBank').value = s.bank || ''; gid('stNotes').value = s.notes || '';
     stLogoData = d.logoDataUrl || ''; renderLogoBox('stLogoBox', stLogoData);
   }
   gid('stLogoFile').addEventListener('change', function(){
@@ -1700,7 +1710,7 @@
       name: name,
       company: { addr: gid('stAddr').value.trim(), phone: gid('stPhone').value.trim(), email: gid('stEmail').value.trim(), tax: gid('stTax').value.trim() },
       settings: { offerPrefix: prefix, vatRate: parseFloat(gid('stVat').value) || 0, validity: parseInt(gid('stValidity').value, 10) || 15,
-                  currency: gid('stCurrency').value, pin: gid('stPin').value.trim(), terms: gid('stTerms').value, notes: gid('stNotes').value },
+                  currency: gid('stCurrency').value, pin: gid('stPin').value.trim(), terms: gid('stTerms').value, bank: gid('stBank').value, notes: gid('stNotes').value },
       logoDataUrl: stLogoData
     }).then(function(t){
       TENANT.data = t; lastRev = t.rev;
@@ -1793,7 +1803,8 @@
       (sla.intro ? '<div class="sla-intro">' + slaRich(slaFill(sla.intro, state)) + '</div>' : '') +
       '<table class="sla-table"><thead><tr><th>No</th><th>Hizmet Kalemi ve Kapsamı</th><th>Periyot / Kota</th><th class="r">Birim Fiyat (KDV Hariç)</th></tr></thead><tbody>' + rows + tot + '</tbody></table>' +
       (conds ? '<div class="sla-h">2. Genel Koşullar ve Kapsam Notları</div><ul class="sla-cond">' + conds + '</ul>' : '') +
-      '<div class="sla-h">' + (conds ? '3' : '2') + '. Onay</div>' +
+      ((payLine(state) || state.bank) ? '<div class="sla-h">' + (conds ? '3' : '2') + '. Ödeme ve Banka Bilgileri</div><div class="sla-intro">' + escapeHtml([payLine(state), state.bank].filter(Boolean).join('\n\n')) + '</div>' : '') +
+      '<div class="sla-h">' + ((conds ? 3 : 2) + ((payLine(state) || state.bank) ? 1 : 0)) + '. Onay</div>' +
       '<div class="sla-sign"><div><div class="st">Teklif Veren — ' + escapeHtml(state.companyName) + '</div>Ad Soyad / İmza / Kaşe<div class="sd2">Tarih: ____ / ____ / 202__</div></div>' +
         '<div><div class="st">Onaylayan — ' + (escapeHtml(state.custName) || '…') + '</div>Ad Soyad / İmza / Kaşe<div class="sd2">Tarih: ____ / ____ / 202__</div></div></div>' +
       '<div class="sla-footer"><span>' + escapeHtml(state.companyName) + ' — ' + (escapeHtml(state.custName) || '') + (state.offerNo && state.offerNo !== '—' ? ' · ' + escapeHtml(state.offerNo) : '') + '</span><span>' + (escapeHtml(sla.title) || '') + '</span></div>';
@@ -2435,13 +2446,24 @@
         ((discountAmount > 0 || itemDisc > 0) ? '<div class="sh-totals-row"><span>İndirimli Toplam</span><span class="amt">' + sym + ' ' + fmt(netTotal) + '</span></div>' : '') +
         '<div class="sh-totals-row"><span>KDV (%' + fmt(vatRate).replace(/,00$/,'') + ')</span><span class="amt">' + sym + ' ' + fmt(vatAmount) + '</span></div>' +
         '<div class="sh-totals-row grand"><span>Genel Toplam</span><span class="amt">' + sym + ' ' + fmt(grandTotal) + '</span></div></div></div>' +
-      (state.terms || state.notes ? '<div class="sh-notes">' +
-          (state.terms ? '<div class="sh-notes-label">ÖDEME / TESLİMAT</div>' + escapeHtml(state.terms) : '') +
-          (state.notes ? (state.terms ? '<br/><br/>' : '') + '<div class="sh-notes-label">NOTLAR</div>' + escapeHtml(state.notes) : '') + '</div>' : '') +
+      (payLine(state) || state.terms || state.notes || state.bank ? '<div class="sh-notes">' +
+          (payLine(state) || state.terms ? '<div class="sh-notes-label">ÖDEME / TESLİMAT</div>' + escapeHtml([payLine(state), state.terms].filter(Boolean).join('\n')) : '') +
+          (state.notes ? (payLine(state) || state.terms ? '<br/><br/>' : '') + '<div class="sh-notes-label">NOTLAR</div>' + escapeHtml(state.notes) : '') +
+          (state.bank ? (payLine(state) || state.terms || state.notes ? '<br/><br/>' : '') + '<div class="sh-notes-label">BANKA BİLGİLERİ</div>' + escapeHtml(state.bank) : '') + '</div>' : '') +
       '<div class="sh-footer"><span>' + escapeHtml(state.companyName) + '</span><span>Bu teklif ' + escapeHtml(String(state.validity)) + ' gün geçerlidir.</span></div>';
     return { html: html, totals: { subtotal: subtotal, itemDiscount: itemDisc, base: base, discountAmount: discountAmount, netTotal: netTotal, vatAmount: vatAmount, grandTotal: grandTotal, sym: sym } };
   }
 
+  function readPayDays(){
+    var raw = String(document.getElementById('payDays').value).trim();
+    if (raw === '') return null;
+    var n = parseInt(raw, 10); if (isNaN(n)) return null;
+    return Math.max(0, Math.min(90, n));
+  }
+  function payLine(state){
+    if (state.payDays == null) return '';
+    return state.payDays === 0 ? 'Ödeme peşin olarak alınır.' : 'Ödeme, fatura kesim tarihinden itibaren ' + state.payDays + ' gün vade ile alınır.';
+  }
   function readFormState(){
     var st = {
       companyName: document.getElementById('companyName').value || (TENANT.data && TENANT.data.name) || '',
@@ -2465,6 +2487,8 @@
       discountNote: document.getElementById('discountNote').value.trim(),
       vatRate: parseFloat(document.getElementById('vatRate').value) || 0,
       terms: document.getElementById('terms').value,
+      payDays: readPayDays(),
+      bank: document.getElementById('bankInfo').value,
       notes: document.getElementById('notes').value,
       items: items.map(function(it){ return Object.assign({}, it.data); })
     };
@@ -2501,7 +2525,7 @@
       if (el) el.textContent = built.totals.sym + ' ' + fmt(lineTotal);
     });
   }
-  var fieldIds = ['companyName','companyAddr','companyPhone','companyEmail','companyTax','offerNo','offerDate','validity','currency','preparedBy','preparedByPhone','preparedByEmail','custName','custContact','custPhone','custEmail','quoteType','slaTitle','slaIntro','slaConditions','slaShowVat','discountType','discountValue','discountNote','vatRate','terms','notes'];
+  var fieldIds = ['companyName','companyAddr','companyPhone','companyEmail','companyTax','offerNo','offerDate','validity','currency','preparedBy','preparedByPhone','preparedByEmail','custName','custContact','custPhone','custEmail','payDays','bankInfo','quoteType','slaTitle','slaIntro','slaConditions','slaShowVat','discountType','discountValue','discountNote','vatRate','terms','notes'];
   fieldIds.forEach(function(id){ var el = document.getElementById(id); el.addEventListener('input', recalc); el.addEventListener('change', recalc); });
 
   document.getElementById('quoteType').addEventListener('change', function(){ applyQuoteType(); recalc(); });
@@ -3053,6 +3077,8 @@
     document.getElementById('discountValue').value = record.discountValue ? record.discountValue : '';
     document.getElementById('discountNote').value = record.discountNote || '';
     document.getElementById('terms').value = record.terms || '';
+    document.getElementById('payDays').value = (record.payDays == null ? '' : record.payDays);
+    document.getElementById('bankInfo').value = record.bank || '';
     document.getElementById('notes').value = record.notes || '';
 
     items = []; itemsWrap.innerHTML = '';
